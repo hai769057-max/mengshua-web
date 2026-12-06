@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         盟刷 - 粉笔刷题手写与笔记增强（痞帅·高盟）
 // @namespace    https://github.com/hai769057-max/mengshua
-// @version      1.3.1
-// @description  在粉笔官网网页直接叠加「盟刷」工具栏：顶栏痞帅·高盟水印、手指滑屏与Apple Pencil/手写笔并行、完全手写模式、细笔/荧光/橡皮/撤销/清屏常驻、网页划词高亮、分屏错题笔记及高清PNG/PDF/Markdown导出（苹果Safari永久免签不过期）
+// @version      1.4.0
+// @description  在粉笔官网网页直接叠加「盟刷」工具栏（v1.4.0 极简稳定版）：顶栏痞帅·高盟水印、零干扰原生答题模式、双层低延迟勾画模式、右侧拇指一键秒切悬浮钮（答题↔勾画+上下翻页+橡皮/清屏）、划词高亮、错题笔记及PNG/PDF/MD导出
 // @author       高盟
 // @match        https://*.fenbi.com/*
 // @match        http://*.fenbi.com/*
@@ -28,7 +28,7 @@
 
   // -------------------- State --------------------
   const state = {
-    fullHandwrite: false, // false = 🖐滑屏+笔写并行（Apple Pencil直画+手指滑屏）; true = ✍️完全手写（单指直画）
+    drawMode: false,      // false = 📖答题模式（零拦截100%原生点击滑屏）; true = ✏️勾画模式（纯画布流畅手写）
     tool: 'pen',          // 'pen' | 'highlighter' | 'eraser'
     color: '#DC2626',
     widthLevel: 1,        // 0=细, 1=中, 2=粗
@@ -140,8 +140,26 @@
       position: fixed; inset: 0; width: 100%; height: 100%;
       z-index: 2147483630; pointer-events: none; background: transparent;
     }
-    #ms-canvas-live { z-index: 2147483631; }
-    #ms-canvas-live.full-handwrite { pointer-events: auto; touch-action: none; }
+    #ms-canvas-live { z-index: 2147483631; display: none; }
+    #ms-canvas-live.draw-active { display: block; pointer-events: auto; touch-action: none; cursor: crosshair; }
+
+    #ms-quick-dock {
+      position: fixed; right: 10px; bottom: 88px; z-index: 2147483642;
+      display: flex; flex-direction: column; gap: 6px; padding: 6px;
+      background: rgba(255,255,255,0.92); backdrop-filter: blur(8px);
+      border: 1px solid #CBD5E1; border-radius: 22px;
+      box-shadow: 0 4px 16px rgba(15,23,42,0.16);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    #ms-quick-dock * { box-sizing: border-box; -webkit-user-select: none !important; user-select: none !important; }
+    .ms-dock-btn {
+      width: 40px; height: 40px; border-radius: 20px; border: 1px solid #E2E8F0;
+      background: #F1F5F9; color: #0F172A; font-size: 13px; font-weight: 700;
+      cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0;
+    }
+    .ms-dock-btn.mode-read { background: #DBEAFE; border-color: #3B82F6; color: #1E3A8A; }
+    .ms-dock-btn.mode-draw { background: #FEF3C7; border-color: #D97706; color: #92400E; }
+    .ms-dock-btn.danger { color: #DC2626; }
 
     #ms-mode-badge {
       position: fixed; left: 12px; bottom: 14px; z-index: 2147483635;
@@ -247,7 +265,7 @@
       </div>
       <span class="ms-btn brand">盟刷 · 痞帅高盟</span>
       <button class="ms-btn" id="ms-home">首页</button>
-      <button class="ms-btn active" id="ms-mode">🖐滑屏+笔写</button>
+      <button class="ms-btn active" id="ms-mode">📖答题中</button>
       <button class="ms-btn draw" id="ms-pen">✏️细笔</button>
       <button class="ms-btn" id="ms-hltool">荧光</button>
       <button class="ms-btn" id="ms-eraser">橡皮</button>
@@ -283,8 +301,20 @@
 
   const modeBadge = document.createElement('div');
   modeBadge.id = 'ms-mode-badge';
-  modeBadge.textContent = '✍️ 完全手写：单指画 ｜ 轻点选答案 ｜ 双指/滚轮翻页';
+  modeBadge.textContent = '✏️ 勾画模式（点右侧“📖答”秒切回答题，点 ↑/↓ 可直接翻页）';
   document.body.appendChild(modeBadge);
+
+  // Right-edge single-thumb quick dock for instant Read <-> Draw toggle & scrolling
+  const quickDock = document.createElement('div');
+  quickDock.id = 'ms-quick-dock';
+  quickDock.innerHTML = `
+    <button class="ms-dock-btn mode-read" id="ms-dock-mode" title="切换答题/勾画">✏️画</button>
+    <button class="ms-dock-btn" id="ms-dock-up" title="向上翻页">↑</button>
+    <button class="ms-dock-btn" id="ms-dock-down" title="向下翻页">↓</button>
+    <button class="ms-dock-btn" id="ms-dock-eraser" title="橡皮擦">橡</button>
+    <button class="ms-dock-btn danger" id="ms-dock-clear" title="清屏">清</button>
+  `;
+  document.body.appendChild(quickDock);
 
   const hlMenu = document.createElement('div');
   hlMenu.id = 'ms-hl-menu';
@@ -344,33 +374,23 @@
   `;
   document.body.appendChild(modalBg);
 
-  // -------------------- v1.3.0 Dual-Layer Engine: Tap-Through Click + 2-Finger/Wheel Scroll + Android/iPad Stylus Fix --------------------
+  // -------------------- v1.4.0 Rock-Solid Dual-Layer Canvas (ZERO Global Touch Hijacking!) --------------------
   const baseCtx = baseCanvas.getContext('2d', { desynchronized: true }) || baseCanvas.getContext('2d');
   const ctx = canvas.getContext('2d', { desynchronized: true }) || canvas.getContext('2d');
   let activeStroke = null;
   let activePointerId = null;
-  let activeDownTime = 0;
-  let activeDownClient = null;
-  let activeMaxDist = 0;
-  let penActive = false;
-  let isPassthroughDispatching = false;
   let erasedInGesture = false;
   let canvasRect = { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
   let liveDirty = false;
   let rafScheduled = false;
 
-  // Two-finger pan scrolling state in Full Handwrite mode
-  const activeTouches = new Map();
-  let twoFingerScrolling = false;
-  let lastTwoFingerMid = null;
-  let scrollTargetEl = null;
-
   function resizeCanvas() {
-    const rect = canvas.getBoundingClientRect();
-    canvasRect = rect;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    canvasRect = { left: 0, top: 0, width: w, height: h };
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const bw = Math.max(1, Math.floor(rect.width * dpr));
-    const bh = Math.max(1, Math.floor(rect.height * dpr));
+    const bw = Math.max(1, Math.floor(w * dpr));
+    const bh = Math.max(1, Math.floor(h * dpr));
     baseCanvas.width = bw; baseCanvas.height = bh;
     canvas.width = bw; canvas.height = bh;
     baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -453,27 +473,17 @@
     redrawLiveCanvas();
   }
 
-  function isInsideUi(target) {
-    if (!target || !target.closest) return false;
-    return Boolean(target.closest('#ms-topbar, #ms-notes-panel, #ms-hl-menu, #ms-modal-bg, #ms-float-restore'));
-  }
-
-  // Temporarily hide live canvas pointer-events to inspect real Fenbi element underneath
-  function elementUnderCanvas(clientX, clientY) {
-    const prev = canvas.style.pointerEvents;
-    canvas.style.pointerEvents = 'none';
-    const el = document.elementFromPoint(clientX, clientY);
-    canvas.style.pointerEvents = prev;
-    return el;
-  }
-
-  // Find actual scrollable container (supports Fenbi SPA inner scrolling divs AND window)
-  function findScrollableAt(clientX, clientY) {
-    let el = elementUnderCanvas(clientX, clientY);
+  function findMainScrollable() {
+    // Locate the largest visible scrollable container (handles Fenbi SPA inner scrolling divs AND window)
+    const cx = Math.floor(window.innerWidth / 2);
+    const cy = Math.floor(window.innerHeight / 2);
+    const prevDisp = canvas.style.display;
+    canvas.style.display = 'none';
+    let el = document.elementFromPoint(cx, cy);
+    canvas.style.display = prevDisp;
     while (el && el !== document.body && el !== document.documentElement) {
       const st = window.getComputedStyle(el);
-      const oy = st.overflowY;
-      if ((oy === 'auto' || oy === 'scroll' || oy === 'overlay') && el.scrollHeight > el.clientHeight + 4) {
+      if ((st.overflowY === 'auto' || st.overflowY === 'scroll' || st.overflowY === 'overlay') && el.scrollHeight > el.clientHeight + 20) {
         return el;
       }
       el = el.parentElement;
@@ -481,51 +491,13 @@
     return null;
   }
 
-  function scrollUnderlyingBy(clientX, clientY, dx, dy) {
-    const target = scrollTargetEl || findScrollableAt(clientX, clientY);
-    if (target) {
-      target.scrollTop += dy;
-      target.scrollLeft += dx;
+  function scrollPageStep(deltaY) {
+    const inner = findMainScrollable();
+    if (inner) {
+      inner.scrollBy({ top: deltaY, behavior: 'smooth' });
     } else {
-      window.scrollBy(dx, dy);
+      window.scrollBy({ top: deltaY, behavior: 'smooth' });
     }
-  }
-
-  function passthroughClick(clientX, clientY) {
-    isPassthroughDispatching = true;
-    const prevPe = canvas.style.pointerEvents;
-    canvas.style.pointerEvents = 'none';
-    try {
-      const el = document.elementFromPoint(clientX, clientY);
-      if (!el || isInsideUi(el)) return;
-      const common = { bubbles: true, cancelable: true, composed: true, clientX, clientY, view: window };
-      try {
-        el.dispatchEvent(new PointerEvent('pointerdown', { ...common, pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1 }));
-      } catch (_) {}
-      el.dispatchEvent(new MouseEvent('mousedown', { ...common, button: 0, buttons: 1 }));
-      try {
-        el.dispatchEvent(new PointerEvent('pointerup', { ...common, pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, buttons: 0 }));
-      } catch (_) {}
-      el.dispatchEvent(new MouseEvent('mouseup', { ...common, button: 0, buttons: 0 }));
-      el.dispatchEvent(new MouseEvent('click', { ...common, button: 0, detail: 1 }));
-      const focusable = el.closest('input, textarea, select, [contenteditable="true"]');
-      if (focusable && typeof focusable.focus === 'function') focusable.focus();
-    } catch (_) {
-    } finally {
-      canvas.style.pointerEvents = prevPe;
-      isPassthroughDispatching = false;
-    }
-  }
-
-  function abortActiveStroke() {
-    if (activeStroke && !activeStroke.erasing && state.undoStack.length) {
-      state.undoStack.pop();
-    }
-    activeStroke = null;
-    activePointerId = null;
-    activeDownClient = null;
-    erasedInGesture = false;
-    ctx.clearRect(0, 0, canvasRect.width, canvasRect.height);
   }
 
   function eraseAt(docX, docY) {
@@ -545,14 +517,6 @@
     }
   }
 
-  function shouldCapturePointer(e) {
-    if (isInsideUi(e.target)) return false;
-    if (e.pointerType === 'pen') return true;
-    if (!state.fullHandwrite) return false;
-    if (e.pointerType === 'mouse') return e.button === 0 || (e.buttons & 1) === 1;
-    return true;
-  }
-
   function toDocPoint(ev) {
     return {
       x: (ev.clientX - canvasRect.left) + (window.scrollX || 0),
@@ -560,59 +524,23 @@
     };
   }
 
-  // Mouse wheel scrolling ALWAYS scrolls underlying Fenbi page even in Full Handwrite mode!
+  // Listeners attached ONLY to #ms-canvas-live (when drawMode == false, #ms-canvas-live is display:none -> 0% interference!)
   canvas.addEventListener('wheel', (e) => {
-    if (!state.fullHandwrite) return;
     e.preventDefault();
-    scrollTargetEl = findScrollableAt(e.clientX, e.clientY);
-    scrollUnderlyingBy(e.clientX, e.clientY, e.deltaX, e.deltaY);
-    scrollTargetEl = null;
+    const inner = findMainScrollable();
+    if (inner) inner.scrollTop += e.deltaY;
+    else window.scrollBy(e.deltaX, e.deltaY);
   }, { passive: false });
 
-  // Only block browser touch scrolling when Full Handwrite is ON, or when a verified Stylus is active (NEVER block normal fingers in parallel mode!)
-  function onTouchGuard(e) {
-    if (isPassthroughDispatching || isInsideUi(e.target)) return;
-    const isVerifiedStylus = penActive || Array.from(e.touches || []).some((t) => t.touchType === 'stylus');
-    if (state.fullHandwrite || isVerifiedStylus) {
-      if (e.cancelable) e.preventDefault();
-    }
-  }
-  window.addEventListener('touchstart', onTouchGuard, { capture: true, passive: false });
-  window.addEventListener('touchmove', onTouchGuard, { capture: true, passive: false });
-
-  window.addEventListener('pointerdown', (e) => {
-    if (isPassthroughDispatching || isInsideUi(e.target)) return;
-    if (e.pointerType === 'pen') {
-      penActive = true;
-    } else if (e.pointerType === 'touch') {
-      penActive = false;
-    }
-
-    // Two-finger scroll detection in Full Handwrite mode
-    if (state.fullHandwrite && e.pointerType === 'touch') {
-      activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (activeTouches.size >= 2) {
-        abortActiveStroke();
-        twoFingerScrolling = true;
-        const pts = Array.from(activeTouches.values());
-        lastTwoFingerMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
-        scrollTargetEl = findScrollableAt(lastTwoFingerMid.x, lastTwoFingerMid.y);
-        e.preventDefault();
-        return;
-      }
-    }
-
-    if (twoFingerScrolling) return;
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!state.drawMode) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (activePointerId !== null && activePointerId !== e.pointerId) return;
-    if (!shouldCapturePointer(e)) return;
 
     canvasRect = canvas.getBoundingClientRect();
-    e.preventDefault();
-    e.stopPropagation();
     activePointerId = e.pointerId;
-    activeDownTime = performance.now();
-    activeDownClient = { x: e.clientX, y: e.clientY };
-    activeMaxDist = 0;
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    e.preventDefault();
 
     const pt = toDocPoint(e);
     const useEraser = (state.tool === 'eraser' || e.button === 5 || (e.buttons & 32) === 32);
@@ -627,39 +555,15 @@
         pts: [pt],
         color: state.color,
         w: strokeWidthPx(),
-        hl: state.tool === 'highlighter',
-        isPen: e.pointerType === 'pen'
+        hl: state.tool === 'highlighter'
       };
       redrawLiveCanvas();
     }
-  }, { capture: true, passive: false });
+  });
 
-  window.addEventListener('pointermove', (e) => {
-    if (state.fullHandwrite && e.pointerType === 'touch' && activeTouches.has(e.pointerId)) {
-      activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (twoFingerScrolling && activeTouches.size >= 2) {
-        e.preventDefault();
-        const pts = Array.from(activeTouches.values());
-        const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
-        if (lastTwoFingerMid) {
-          const dx = lastTwoFingerMid.x - mid.x;
-          const dy = lastTwoFingerMid.y - mid.y;
-          scrollUnderlyingBy(mid.x, mid.y, dx, dy);
-        }
-        lastTwoFingerMid = mid;
-        return;
-      }
-    }
-
+  canvas.addEventListener('pointermove', (e) => {
     if (!activeStroke || e.pointerId !== activePointerId) return;
     e.preventDefault();
-    e.stopPropagation();
-
-    if (activeDownClient) {
-      const dist = Math.hypot(e.clientX - activeDownClient.x, e.clientY - activeDownClient.y);
-      if (dist > activeMaxDist) activeMaxDist = dist;
-    }
-
     const samples = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e];
     const events = samples && samples.length ? samples : [e];
     if (activeStroke.erasing) {
@@ -679,37 +583,11 @@
       }
     }
     if (added) scheduleLiveFlush();
-  }, { capture: true, passive: false });
+  });
 
   function finishStroke(e) {
-    if (isPassthroughDispatching) return;
-    if (e && e.pointerType === 'pen') penActive = false;
-
-    if (e && activeTouches.has(e.pointerId)) {
-      activeTouches.delete(e.pointerId);
-      if (activeTouches.size < 2 && twoFingerScrolling) {
-        if (activeTouches.size === 0) {
-          twoFingerScrolling = false;
-          lastTwoFingerMid = null;
-          scrollTargetEl = null;
-        }
-        return;
-      }
-    }
-
-    if (!activeStroke) return;
-    if (e && activePointerId !== null && e.pointerId !== activePointerId) return;
-
-    // Smart Tap-Through in Full Handwrite mode: brief tap (<350ms & <14px finger jitter) clicks underlying Fenbi option/button!
-    const elapsed = performance.now() - activeDownTime;
-    const isQuickTap = state.fullHandwrite && !activeStroke.erasing && activeDownClient && elapsed < 350 && activeMaxDist < 14;
-    if (isQuickTap) {
-      const tapPt = { x: activeDownClient.x, y: activeDownClient.y };
-      abortActiveStroke();
-      passthroughClick(tapPt.x, tapPt.y);
-      return;
-    }
-
+    if (!activeStroke || e.pointerId !== activePointerId) return;
+    try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
     if (!activeStroke.erasing && activeStroke.pts && activeStroke.pts.length) {
       state.strokes.push(activeStroke);
       const sx = window.scrollX || 0;
@@ -718,12 +596,12 @@
     }
     activeStroke = null;
     activePointerId = null;
-    activeDownClient = null;
     erasedInGesture = false;
     ctx.clearRect(0, 0, canvasRect.width, canvasRect.height);
   }
-  window.addEventListener('pointerup', finishStroke, true);
-  window.addEventListener('pointercancel', finishStroke, true);
+  canvas.addEventListener('pointerup', finishStroke);
+  canvas.addEventListener('pointercancel', finishStroke);
+
   window.addEventListener('resize', resizeCanvas);
   let scrollRaf = false;
   window.addEventListener('scroll', () => {
@@ -733,38 +611,66 @@
   }, { passive: true });
   resizeCanvas();
 
-  // -------------------- Toolbar Controls --------------------
+  // -------------------- Toolbar & Quick Dock Controls --------------------
   function refreshToolUI() {
     document.getElementById('ms-pen').className = 'ms-btn' + (state.tool === 'pen' ? ' draw' : '');
     document.getElementById('ms-hltool').className = 'ms-btn' + (state.tool === 'highlighter' ? ' draw' : '');
     document.getElementById('ms-eraser').className = 'ms-btn' + (state.tool === 'eraser' ? ' draw' : '');
     const modeBtn = document.getElementById('ms-mode');
-    if (state.fullHandwrite) {
-      modeBtn.textContent = '✍️完全手写';
+    const dockMode = document.getElementById('ms-dock-mode');
+    const dockEr = document.getElementById('ms-dock-eraser');
+    dockEr.className = 'ms-dock-btn' + (state.tool === 'eraser' && state.drawMode ? ' mode-draw' : '');
+
+    if (state.drawMode) {
+      modeBtn.textContent = '✏️勾画中';
       modeBtn.className = 'ms-btn draw';
-      canvas.classList.add('full-handwrite');
+      dockMode.textContent = '📖答';
+      dockMode.className = 'ms-dock-btn mode-draw';
+      canvas.classList.add('draw-active');
       modeBadge.style.display = 'block';
     } else {
-      modeBtn.textContent = '🖐滑屏+笔写';
+      modeBtn.textContent = '📖答题中';
       modeBtn.className = 'ms-btn active';
-      canvas.classList.remove('full-handwrite');
+      dockMode.textContent = '✏️画';
+      dockMode.className = 'ms-dock-btn mode-read';
+      canvas.classList.remove('draw-active');
       modeBadge.style.display = 'none';
     }
   }
 
-  document.getElementById('ms-home').onclick = () => { location.href = 'https://www.fenbi.com/page/home'; };
-  document.getElementById('ms-mode').onclick = () => {
-    state.fullHandwrite = !state.fullHandwrite;
+  function toggleDrawMode(forceState) {
+    state.drawMode = (typeof forceState === 'boolean') ? forceState : !state.drawMode;
     refreshToolUI();
-    showToast(state.fullHandwrite ? '已切至【完全手写模式】：单指可直接勾画' : '已切至【滑屏+笔写并行】：手指滑屏、Apple Pencil直画');
+    showToast(state.drawMode ? '已切至【✏️勾画模式】：自由书写与擦除' : '已切至【📖答题模式】：100%原生点击与滑屏');
+  }
+
+  document.getElementById('ms-home').onclick = () => { location.href = 'https://www.fenbi.com/page/home'; };
+  document.getElementById('ms-mode').onclick = () => toggleDrawMode();
+  document.getElementById('ms-dock-mode').onclick = () => toggleDrawMode();
+  document.getElementById('ms-dock-up').onclick = () => scrollPageStep(-Math.round(window.innerHeight * 0.55));
+  document.getElementById('ms-dock-down').onclick = () => scrollPageStep(Math.round(window.innerHeight * 0.55));
+  document.getElementById('ms-dock-eraser').onclick = () => {
+    if (state.drawMode && state.tool === 'eraser') {
+      state.tool = 'pen';
+      refreshToolUI();
+      showToast('已切回细笔');
+    } else {
+      state.tool = 'eraser';
+      state.drawMode = true;
+      refreshToolUI();
+      showToast('已切换橡皮擦（再点切回细笔）');
+    }
   };
-  document.getElementById('ms-pen').onclick = () => { state.tool = 'pen'; refreshToolUI(); };
+  document.getElementById('ms-dock-clear').onclick = () => document.getElementById('ms-clear').click();
+
+  document.getElementById('ms-pen').onclick = () => { state.tool = 'pen'; state.drawMode = true; refreshToolUI(); };
   document.getElementById('ms-hltool').onclick = () => {
     state.tool = 'highlighter';
     if (state.color === '#0F172A') state.color = '#EAB308';
+    state.drawMode = true;
     refreshToolUI();
   };
-  document.getElementById('ms-eraser').onclick = () => { state.tool = 'eraser'; refreshToolUI(); };
+  document.getElementById('ms-eraser').onclick = () => { state.tool = 'eraser'; state.drawMode = true; refreshToolUI(); };
   document.getElementById('ms-undo').onclick = () => {
     if (!state.undoStack.length) { showToast('没有可撤销的笔迹'); return; }
     state.redoStack.push(cloneStrokes(state.strokes));
