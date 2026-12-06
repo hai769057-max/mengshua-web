@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         盟刷 - 粉笔刷题手写与笔记增强（痞帅·高盟）
 // @namespace    https://github.com/hai769057-max/mengshua
-// @version      1.2.0
+// @version      1.3.0
 // @description  在粉笔官网网页直接叠加「盟刷」工具栏：顶栏痞帅·高盟水印、手指滑屏与Apple Pencil/手写笔并行、完全手写模式、细笔/荧光/橡皮/撤销/清屏常驻、网页划词高亮、分屏错题笔记及高清PNG/PDF/Markdown导出（苹果Safari永久免签不过期）
 // @author       高盟
 // @match        https://*.fenbi.com/*
@@ -283,7 +283,7 @@
 
   const modeBadge = document.createElement('div');
   modeBadge.id = 'ms-mode-badge';
-  modeBadge.textContent = '✍️ 完全手写模式（单指直接勾画，点顶部“完全手写”切回滑屏）';
+  modeBadge.textContent = '✍️ 完全手写：单指画 ｜ 轻点选答案 ｜ 双指/滚轮翻页';
   document.body.appendChild(modeBadge);
 
   const hlMenu = document.createElement('div');
@@ -344,15 +344,25 @@
   `;
   document.body.appendChild(modalBg);
 
-  // -------------------- Dual-Layer Low-Latency Drawing Engine (O(1) + Coalesced + Palm-Safe) --------------------
+  // -------------------- v1.3.0 Dual-Layer Engine: Tap-Through Click + 2-Finger/Wheel Scroll + Android/iPad Stylus Fix --------------------
   const baseCtx = baseCanvas.getContext('2d', { desynchronized: true }) || baseCanvas.getContext('2d');
   const ctx = canvas.getContext('2d', { desynchronized: true }) || canvas.getContext('2d');
   let activeStroke = null;
   let activePointerId = null;
+  let activeDownTime = 0;
+  let activeDownClient = null;
+  let activeMaxDist = 0;
+  let penActive = false;
   let erasedInGesture = false;
   let canvasRect = { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
   let liveDirty = false;
   let rafScheduled = false;
+
+  // Two-finger pan scrolling state in Full Handwrite mode
+  const activeTouches = new Map();
+  let twoFingerScrolling = false;
+  let lastTwoFingerMid = null;
+  let scrollTargetEl = null;
 
   function resizeCanvas() {
     const rect = canvas.getBoundingClientRect();
@@ -413,9 +423,7 @@
     if (!state.strokes.length) return;
     const sx = window.scrollX || 0;
     const sy = window.scrollY || 0;
-    for (const s of state.strokes) {
-      drawSingleStroke(baseCtx, s, sx, sy);
-    }
+    for (const s of state.strokes) drawSingleStroke(baseCtx, s, sx, sy);
   }
 
   function redrawLiveCanvas() {
@@ -449,6 +457,64 @@
     return Boolean(target.closest('#ms-topbar, #ms-notes-panel, #ms-hl-menu, #ms-modal-bg, #ms-float-restore'));
   }
 
+  // Temporarily hide live canvas pointer-events to inspect real Fenbi element underneath
+  function elementUnderCanvas(clientX, clientY) {
+    const prev = canvas.style.pointerEvents;
+    canvas.style.pointerEvents = 'none';
+    const el = document.elementFromPoint(clientX, clientY);
+    canvas.style.pointerEvents = prev;
+    return el;
+  }
+
+  // Find actual scrollable container (supports Fenbi SPA inner scrolling divs AND window)
+  function findScrollableAt(clientX, clientY) {
+    let el = elementUnderCanvas(clientX, clientY);
+    while (el && el !== document.body && el !== document.documentElement) {
+      const st = window.getComputedStyle(el);
+      const oy = st.overflowY;
+      if ((oy === 'auto' || oy === 'scroll' || oy === 'overlay') && el.scrollHeight > el.clientHeight + 4) {
+        return el;
+      }
+      el = el.parentElement;
+    }
+    return null;
+  }
+
+  function scrollUnderlyingBy(clientX, clientY, dx, dy) {
+    const target = scrollTargetEl || findScrollableAt(clientX, clientY);
+    if (target) {
+      target.scrollTop += dy;
+      target.scrollLeft += dx;
+    } else {
+      window.scrollBy(dx, dy);
+    }
+  }
+
+  function passthroughClick(clientX, clientY) {
+    const el = elementUnderCanvas(clientX, clientY);
+    if (!el || isInsideUi(el)) return;
+    const clickable = el.closest('button, a, label, input, textarea, select, [role="button"], [role="radio"], [role="checkbox"], li, .option, .choice') || el;
+    try {
+      clickable.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX, clientY, view: window }));
+      clickable.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, clientX, clientY, view: window }));
+      if (typeof clickable.click === 'function') clickable.click();
+      if (clickable.tagName === 'INPUT' || clickable.tagName === 'TEXTAREA' || clickable.isContentEditable) {
+        clickable.focus();
+      }
+    } catch (_) {}
+  }
+
+  function abortActiveStroke() {
+    if (activeStroke && !activeStroke.erasing && state.undoStack.length) {
+      state.undoStack.pop();
+    }
+    activeStroke = null;
+    activePointerId = null;
+    activeDownClient = null;
+    erasedInGesture = false;
+    ctx.clearRect(0, 0, canvasRect.width, canvasRect.height);
+  }
+
   function eraseAt(docX, docY) {
     const r = 22;
     for (let i = state.strokes.length - 1; i >= 0; i--) {
@@ -471,7 +537,7 @@
     if (e.pointerType === 'pen') return true;
     if (!state.fullHandwrite) return false;
     if (e.pointerType === 'mouse') return e.button === 0 || (e.buttons & 1) === 1;
-    return e.isPrimary;
+    return true;
   }
 
   function toDocPoint(ev) {
@@ -481,10 +547,21 @@
     };
   }
 
-  // Prevent browser touch scrolling / gesture recognizer from cancelling stylus or full-handwrite strokes!
+  // Mouse wheel scrolling ALWAYS scrolls underlying Fenbi page even in Full Handwrite mode!
+  canvas.addEventListener('wheel', (e) => {
+    if (!state.fullHandwrite) return;
+    e.preventDefault();
+    scrollTargetEl = findScrollableAt(e.clientX, e.clientY);
+    scrollUnderlyingBy(e.clientX, e.clientY, e.deltaX, e.deltaY);
+    scrollTargetEl = null;
+  }, { passive: false });
+
+  // Prevent Edge/Chrome/Safari touch gesture hijack for BOTH iPad Apple Pencil AND Android/HarmonyOS Stylus!
   function onTouchGuard(e) {
     if (isInsideUi(e.target)) return;
-    const hasStylus = Array.from(e.touches || []).some((t) => t.touchType === 'stylus');
+    const hasStylus = penActive || Array.from(e.touches || []).some((t) =>
+      t.touchType === 'stylus' || (t.radiusX === 0 && t.radiusY === 0 && t.force > 0)
+    );
     if (state.fullHandwrite || hasStylus) {
       if (e.cancelable) e.preventDefault();
     }
@@ -493,12 +570,35 @@
   window.addEventListener('touchmove', onTouchGuard, { capture: true, passive: false });
 
   window.addEventListener('pointerdown', (e) => {
+    if (isInsideUi(e.target)) return;
+    if (e.pointerType === 'pen') penActive = true;
+
+    // Two-finger scroll detection in Full Handwrite mode
+    if (state.fullHandwrite && e.pointerType === 'touch') {
+      activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activeTouches.size >= 2) {
+        abortActiveStroke();
+        twoFingerScrolling = true;
+        const pts = Array.from(activeTouches.values());
+        lastTwoFingerMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+        scrollTargetEl = findScrollableAt(lastTwoFingerMid.x, lastTwoFingerMid.y);
+        e.preventDefault();
+        return;
+      }
+    }
+
+    if (twoFingerScrolling) return;
     if (activePointerId !== null && activePointerId !== e.pointerId) return;
     if (!shouldCapturePointer(e)) return;
+
     canvasRect = canvas.getBoundingClientRect();
     e.preventDefault();
     e.stopPropagation();
     activePointerId = e.pointerId;
+    activeDownTime = performance.now();
+    activeDownClient = { x: e.clientX, y: e.clientY };
+    activeMaxDist = 0;
+
     const pt = toDocPoint(e);
     const useEraser = (state.tool === 'eraser' || e.button === 5 || (e.buttons & 32) === 32);
     if (useEraser) {
@@ -512,16 +612,39 @@
         pts: [pt],
         color: state.color,
         w: strokeWidthPx(),
-        hl: state.tool === 'highlighter'
+        hl: state.tool === 'highlighter',
+        isPen: e.pointerType === 'pen'
       };
       redrawLiveCanvas();
     }
   }, { capture: true, passive: false });
 
   window.addEventListener('pointermove', (e) => {
+    if (state.fullHandwrite && e.pointerType === 'touch' && activeTouches.has(e.pointerId)) {
+      activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (twoFingerScrolling && activeTouches.size >= 2) {
+        e.preventDefault();
+        const pts = Array.from(activeTouches.values());
+        const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+        if (lastTwoFingerMid) {
+          const dx = lastTwoFingerMid.x - mid.x;
+          const dy = lastTwoFingerMid.y - mid.y;
+          scrollUnderlyingBy(mid.x, mid.y, dx, dy);
+        }
+        lastTwoFingerMid = mid;
+        return;
+      }
+    }
+
     if (!activeStroke || e.pointerId !== activePointerId) return;
     e.preventDefault();
     e.stopPropagation();
+
+    if (activeDownClient) {
+      const dist = Math.hypot(e.clientX - activeDownClient.x, e.clientY - activeDownClient.y);
+      if (dist > activeMaxDist) activeMaxDist = dist;
+    }
+
     const samples = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e];
     const events = samples && samples.length ? samples : [e];
     if (activeStroke.erasing) {
@@ -544,8 +667,33 @@
   }, { capture: true, passive: false });
 
   function finishStroke(e) {
+    if (e && e.pointerType === 'pen') penActive = false;
+
+    if (e && activeTouches.has(e.pointerId)) {
+      activeTouches.delete(e.pointerId);
+      if (activeTouches.size < 2 && twoFingerScrolling) {
+        if (activeTouches.size === 0) {
+          twoFingerScrolling = false;
+          lastTwoFingerMid = null;
+          scrollTargetEl = null;
+        }
+        return;
+      }
+    }
+
     if (!activeStroke) return;
     if (e && activePointerId !== null && e.pointerId !== activePointerId) return;
+
+    // Smart Tap-Through in Full Handwrite mode: brief tap (<260ms & <7px movement) clicks the underlying Fenbi option/button!
+    const elapsed = performance.now() - activeDownTime;
+    const isQuickTap = state.fullHandwrite && !activeStroke.erasing && activeDownClient && elapsed < 260 && activeMaxDist < 7;
+    if (isQuickTap) {
+      const tapPt = { x: activeDownClient.x, y: activeDownClient.y };
+      abortActiveStroke();
+      passthroughClick(tapPt.x, tapPt.y);
+      return;
+    }
+
     if (!activeStroke.erasing && activeStroke.pts && activeStroke.pts.length) {
       state.strokes.push(activeStroke);
       const sx = window.scrollX || 0;
@@ -554,6 +702,7 @@
     }
     activeStroke = null;
     activePointerId = null;
+    activeDownClient = null;
     erasedInGesture = false;
     ctx.clearRect(0, 0, canvasRect.width, canvasRect.height);
   }

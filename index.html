@@ -293,7 +293,7 @@ A. 405.2 亿元    B. 415.9 亿元    C. 426.8 亿元    D. 438.4 亿元
       <!-- Transparent Dual-Layer Drawing Canvas over Study Area -->
       <canvas id="baseCanvas"></canvas>
       <canvas id="drawCanvas"></canvas>
-      <div class="mode-badge" id="modeBadge">✍️ 完全手写模式（单指/鼠标直接勾画，点顶栏“完全手写”切回滑屏）</div>
+      <div class="mode-badge" id="modeBadge">✍️ 完全手写：单指画 ｜ 轻点选答案 ｜ 双指/滚轮翻页</div>
     </div>
 
     <!-- Notes Panel -->
@@ -409,10 +409,17 @@ A. 405.2 亿元    B. 415.9 亿元    C. 426.8 亿元    D. 438.4 亿元
   const ctx = canvas.getContext('2d', { desynchronized: true }) || canvas.getContext('2d');
   let activeStroke = null;
   let activePointerId = null;
+  let activeDownTime = 0;
+  let activeDownClient = null;
+  let activeMaxDist = 0;
+  let penActive = false;
   let erasedInGesture = false;
   let canvasRect = { left: 0, top: 0, width: 1, height: 1 };
   let liveDirty = false;
   let rafScheduled = false;
+  const activeTouches = new Map();
+  let twoFingerScrolling = false;
+  let lastTwoFingerMid = null;
 
   function resizeCanvas() {
     const r = canvas.getBoundingClientRect();
@@ -508,9 +515,37 @@ A. 405.2 亿元    B. 415.9 亿元    C. 426.8 亿元    D. 438.4 亿元
     return e.isPrimary;
   }
 
+  function abortActiveStroke() {
+    if (activeStroke && !activeStroke.erasing && state.undoStack.length) state.undoStack.pop();
+    activeStroke = null; activePointerId = null; activeDownClient = null; erasedInGesture = false;
+    ctx.clearRect(0, 0, canvasRect.width, canvasRect.height);
+  }
+
+  function passthroughClick(clientX, clientY) {
+    const prev = canvas.style.pointerEvents;
+    canvas.style.pointerEvents = 'none';
+    const el = document.elementFromPoint(clientX, clientY);
+    canvas.style.pointerEvents = prev;
+    if (!el || el.closest('.stage-tabs')) return;
+    const target = el.closest('button, a, label, input, textarea, [contenteditable], .drop-zone') || el;
+    try {
+      if (typeof target.click === 'function') target.click();
+      if (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') target.focus();
+    } catch (_) {}
+  }
+
+  canvas.addEventListener('wheel', e => {
+    if (!state.fullHandwrite) return;
+    e.preventDefault();
+    studyScroll.scrollTop += e.deltaY;
+    studyScroll.scrollLeft += e.deltaX;
+  }, { passive: false });
+
   function onStageTouchGuard(e) {
     if (e.target.closest('.stage-tabs, button, input, a')) return;
-    const hasStylus = Array.from(e.touches || []).some(t => t.touchType === 'stylus');
+    const hasStylus = penActive || Array.from(e.touches || []).some(t =>
+      t.touchType === 'stylus' || (t.radiusX === 0 && t.radiusY === 0 && t.force > 0)
+    );
     if (state.fullHandwrite || hasStylus) {
       if (e.cancelable) e.preventDefault();
     }
@@ -519,11 +554,31 @@ A. 405.2 亿元    B. 415.9 亿元    C. 426.8 亿元    D. 438.4 亿元
   stageCol.addEventListener('touchmove', onStageTouchGuard, { capture: true, passive: false });
 
   stageCol.addEventListener('pointerdown', e => {
+    if (e.target.closest('.stage-tabs, button, input, a')) return;
+    if (e.pointerType === 'pen') penActive = true;
+
+    if (state.fullHandwrite && e.pointerType === 'touch') {
+      activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activeTouches.size >= 2) {
+        abortActiveStroke();
+        twoFingerScrolling = true;
+        const pts = Array.from(activeTouches.values());
+        lastTwoFingerMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+        e.preventDefault();
+        return;
+      }
+    }
+
+    if (twoFingerScrolling) return;
     if (activePointerId !== null && activePointerId !== e.pointerId) return;
     if (!shouldDrawEvent(e)) return;
     canvasRect = canvas.getBoundingClientRect();
     e.preventDefault(); e.stopPropagation();
     activePointerId = e.pointerId;
+    activeDownTime = performance.now();
+    activeDownClient = { x: e.clientX, y: e.clientY };
+    activeMaxDist = 0;
+
     const { x, y } = toDocCoord(e);
     const useEraser = (state.tool === 'eraser' || e.button === 5 || (e.buttons & 32) === 32);
     if (useEraser) {
@@ -538,8 +593,27 @@ A. 405.2 亿元    B. 415.9 亿元    C. 426.8 亿元    D. 438.4 亿元
   }, { capture: true, passive: false });
 
   window.addEventListener('pointermove', e => {
+    if (state.fullHandwrite && e.pointerType === 'touch' && activeTouches.has(e.pointerId)) {
+      activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (twoFingerScrolling && activeTouches.size >= 2) {
+        e.preventDefault();
+        const pts = Array.from(activeTouches.values());
+        const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+        if (lastTwoFingerMid) {
+          studyScroll.scrollLeft += (lastTwoFingerMid.x - mid.x);
+          studyScroll.scrollTop += (lastTwoFingerMid.y - mid.y);
+        }
+        lastTwoFingerMid = mid;
+        return;
+      }
+    }
+
     if (!activeStroke || e.pointerId !== activePointerId) return;
     e.preventDefault();
+    if (activeDownClient) {
+      const d = Math.hypot(e.clientX - activeDownClient.x, e.clientY - activeDownClient.y);
+      if (d > activeMaxDist) activeMaxDist = d;
+    }
     const samples = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e];
     const events = samples && samples.length ? samples : [e];
     if (activeStroke.erasing) {
@@ -559,14 +633,32 @@ A. 405.2 亿元    B. 415.9 亿元    C. 426.8 亿元    D. 438.4 亿元
   }, { capture: true, passive: false });
 
   function stopDraw(e) {
+    if (e && e.pointerType === 'pen') penActive = false;
+    if (e && activeTouches.has(e.pointerId)) {
+      activeTouches.delete(e.pointerId);
+      if (activeTouches.size < 2 && twoFingerScrolling) {
+        if (activeTouches.size === 0) { twoFingerScrolling = false; lastTwoFingerMid = null; }
+        return;
+      }
+    }
     if (!activeStroke) return;
     if (e && activePointerId !== null && e.pointerId !== activePointerId) return;
+
+    const elapsed = performance.now() - activeDownTime;
+    if (state.fullHandwrite && !activeStroke.erasing && activeDownClient && elapsed < 260 && activeMaxDist < 7) {
+      const tapPt = { x: activeDownClient.x, y: activeDownClient.y };
+      abortActiveStroke();
+      passthroughClick(tapPt.x, tapPt.y);
+      return;
+    }
+
     if (!activeStroke.erasing && activeStroke.pts && activeStroke.pts.length) {
       state.strokes.push(activeStroke);
       drawStrokeOn(baseCtx, activeStroke, studyScroll.scrollLeft, studyScroll.scrollTop);
     }
     activeStroke = null;
     activePointerId = null;
+    activeDownClient = null;
     erasedInGesture = false;
     ctx.clearRect(0, 0, canvasRect.width, canvasRect.height);
   }
