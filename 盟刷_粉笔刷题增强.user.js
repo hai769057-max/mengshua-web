@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         盟刷 - 粉笔刷题手写与笔记增强（痞帅·高盟）
 // @namespace    https://github.com/hai769057-max/mengshua
-// @version      1.3.0
+// @version      1.3.1
 // @description  在粉笔官网网页直接叠加「盟刷」工具栏：顶栏痞帅·高盟水印、手指滑屏与Apple Pencil/手写笔并行、完全手写模式、细笔/荧光/橡皮/撤销/清屏常驻、网页划词高亮、分屏错题笔记及高清PNG/PDF/Markdown导出（苹果Safari永久免签不过期）
 // @author       高盟
 // @match        https://*.fenbi.com/*
@@ -353,6 +353,7 @@
   let activeDownClient = null;
   let activeMaxDist = 0;
   let penActive = false;
+  let isPassthroughDispatching = false;
   let erasedInGesture = false;
   let canvasRect = { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
   let liveDirty = false;
@@ -491,17 +492,29 @@
   }
 
   function passthroughClick(clientX, clientY) {
-    const el = elementUnderCanvas(clientX, clientY);
-    if (!el || isInsideUi(el)) return;
-    const clickable = el.closest('button, a, label, input, textarea, select, [role="button"], [role="radio"], [role="checkbox"], li, .option, .choice') || el;
+    isPassthroughDispatching = true;
+    const prevPe = canvas.style.pointerEvents;
+    canvas.style.pointerEvents = 'none';
     try {
-      clickable.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX, clientY, view: window }));
-      clickable.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, clientX, clientY, view: window }));
-      if (typeof clickable.click === 'function') clickable.click();
-      if (clickable.tagName === 'INPUT' || clickable.tagName === 'TEXTAREA' || clickable.isContentEditable) {
-        clickable.focus();
-      }
-    } catch (_) {}
+      const el = document.elementFromPoint(clientX, clientY);
+      if (!el || isInsideUi(el)) return;
+      const common = { bubbles: true, cancelable: true, composed: true, clientX, clientY, view: window };
+      try {
+        el.dispatchEvent(new PointerEvent('pointerdown', { ...common, pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1 }));
+      } catch (_) {}
+      el.dispatchEvent(new MouseEvent('mousedown', { ...common, button: 0, buttons: 1 }));
+      try {
+        el.dispatchEvent(new PointerEvent('pointerup', { ...common, pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, buttons: 0 }));
+      } catch (_) {}
+      el.dispatchEvent(new MouseEvent('mouseup', { ...common, button: 0, buttons: 0 }));
+      el.dispatchEvent(new MouseEvent('click', { ...common, button: 0, detail: 1 }));
+      const focusable = el.closest('input, textarea, select, [contenteditable="true"]');
+      if (focusable && typeof focusable.focus === 'function') focusable.focus();
+    } catch (_) {
+    } finally {
+      canvas.style.pointerEvents = prevPe;
+      isPassthroughDispatching = false;
+    }
   }
 
   function abortActiveStroke() {
@@ -556,13 +569,11 @@
     scrollTargetEl = null;
   }, { passive: false });
 
-  // Prevent Edge/Chrome/Safari touch gesture hijack for BOTH iPad Apple Pencil AND Android/HarmonyOS Stylus!
+  // Only block browser touch scrolling when Full Handwrite is ON, or when a verified Stylus is active (NEVER block normal fingers in parallel mode!)
   function onTouchGuard(e) {
-    if (isInsideUi(e.target)) return;
-    const hasStylus = penActive || Array.from(e.touches || []).some((t) =>
-      t.touchType === 'stylus' || (t.radiusX === 0 && t.radiusY === 0 && t.force > 0)
-    );
-    if (state.fullHandwrite || hasStylus) {
+    if (isPassthroughDispatching || isInsideUi(e.target)) return;
+    const isVerifiedStylus = penActive || Array.from(e.touches || []).some((t) => t.touchType === 'stylus');
+    if (state.fullHandwrite || isVerifiedStylus) {
       if (e.cancelable) e.preventDefault();
     }
   }
@@ -570,8 +581,12 @@
   window.addEventListener('touchmove', onTouchGuard, { capture: true, passive: false });
 
   window.addEventListener('pointerdown', (e) => {
-    if (isInsideUi(e.target)) return;
-    if (e.pointerType === 'pen') penActive = true;
+    if (isPassthroughDispatching || isInsideUi(e.target)) return;
+    if (e.pointerType === 'pen') {
+      penActive = true;
+    } else if (e.pointerType === 'touch') {
+      penActive = false;
+    }
 
     // Two-finger scroll detection in Full Handwrite mode
     if (state.fullHandwrite && e.pointerType === 'touch') {
@@ -667,6 +682,7 @@
   }, { capture: true, passive: false });
 
   function finishStroke(e) {
+    if (isPassthroughDispatching) return;
     if (e && e.pointerType === 'pen') penActive = false;
 
     if (e && activeTouches.has(e.pointerId)) {
@@ -684,9 +700,9 @@
     if (!activeStroke) return;
     if (e && activePointerId !== null && e.pointerId !== activePointerId) return;
 
-    // Smart Tap-Through in Full Handwrite mode: brief tap (<260ms & <7px movement) clicks the underlying Fenbi option/button!
+    // Smart Tap-Through in Full Handwrite mode: brief tap (<350ms & <14px finger jitter) clicks underlying Fenbi option/button!
     const elapsed = performance.now() - activeDownTime;
-    const isQuickTap = state.fullHandwrite && !activeStroke.erasing && activeDownClient && elapsed < 260 && activeMaxDist < 7;
+    const isQuickTap = state.fullHandwrite && !activeStroke.erasing && activeDownClient && elapsed < 350 && activeMaxDist < 14;
     if (isQuickTap) {
       const tapPt = { x: activeDownClient.x, y: activeDownClient.y };
       abortActiveStroke();

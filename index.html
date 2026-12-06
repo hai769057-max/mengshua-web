@@ -413,6 +413,7 @@ A. 405.2 亿元    B. 415.9 亿元    C. 426.8 亿元    D. 438.4 亿元
   let activeDownClient = null;
   let activeMaxDist = 0;
   let penActive = false;
+  let isPassthroughDispatching = false;
   let erasedInGesture = false;
   let canvasRect = { left: 0, top: 0, width: 1, height: 1 };
   let liveDirty = false;
@@ -522,16 +523,23 @@ A. 405.2 亿元    B. 415.9 亿元    C. 426.8 亿元    D. 438.4 亿元
   }
 
   function passthroughClick(clientX, clientY) {
+    isPassthroughDispatching = true;
     const prev = canvas.style.pointerEvents;
     canvas.style.pointerEvents = 'none';
-    const el = document.elementFromPoint(clientX, clientY);
-    canvas.style.pointerEvents = prev;
-    if (!el || el.closest('.stage-tabs')) return;
-    const target = el.closest('button, a, label, input, textarea, [contenteditable], .drop-zone') || el;
     try {
-      if (typeof target.click === 'function') target.click();
-      if (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') target.focus();
-    } catch (_) {}
+      const el = document.elementFromPoint(clientX, clientY);
+      if (!el || el.closest('.stage-tabs')) return;
+      const common = { bubbles: true, cancelable: true, composed: true, clientX, clientY, view: window };
+      el.dispatchEvent(new MouseEvent('mousedown', { ...common, button: 0, buttons: 1 }));
+      el.dispatchEvent(new MouseEvent('mouseup', { ...common, button: 0, buttons: 0 }));
+      el.dispatchEvent(new MouseEvent('click', { ...common, button: 0, detail: 1 }));
+      const focusable = el.closest('input, textarea, select, [contenteditable="true"]');
+      if (focusable && typeof focusable.focus === 'function') focusable.focus();
+    } catch (_) {
+    } finally {
+      canvas.style.pointerEvents = prev;
+      isPassthroughDispatching = false;
+    }
   }
 
   canvas.addEventListener('wheel', e => {
@@ -542,11 +550,9 @@ A. 405.2 亿元    B. 415.9 亿元    C. 426.8 亿元    D. 438.4 亿元
   }, { passive: false });
 
   function onStageTouchGuard(e) {
-    if (e.target.closest('.stage-tabs, button, input, a')) return;
-    const hasStylus = penActive || Array.from(e.touches || []).some(t =>
-      t.touchType === 'stylus' || (t.radiusX === 0 && t.radiusY === 0 && t.force > 0)
-    );
-    if (state.fullHandwrite || hasStylus) {
+    if (isPassthroughDispatching || e.target.closest('.stage-tabs, button, input, a')) return;
+    const isVerifiedStylus = penActive || Array.from(e.touches || []).some(t => t.touchType === 'stylus');
+    if (state.fullHandwrite || isVerifiedStylus) {
       if (e.cancelable) e.preventDefault();
     }
   }
@@ -554,8 +560,9 @@ A. 405.2 亿元    B. 415.9 亿元    C. 426.8 亿元    D. 438.4 亿元
   stageCol.addEventListener('touchmove', onStageTouchGuard, { capture: true, passive: false });
 
   stageCol.addEventListener('pointerdown', e => {
-    if (e.target.closest('.stage-tabs, button, input, a')) return;
+    if (isPassthroughDispatching || e.target.closest('.stage-tabs, button, input, a')) return;
     if (e.pointerType === 'pen') penActive = true;
+    else if (e.pointerType === 'touch') penActive = false;
 
     if (state.fullHandwrite && e.pointerType === 'touch') {
       activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -633,6 +640,7 @@ A. 405.2 亿元    B. 415.9 亿元    C. 426.8 亿元    D. 438.4 亿元
   }, { capture: true, passive: false });
 
   function stopDraw(e) {
+    if (isPassthroughDispatching) return;
     if (e && e.pointerType === 'pen') penActive = false;
     if (e && activeTouches.has(e.pointerId)) {
       activeTouches.delete(e.pointerId);
@@ -645,7 +653,7 @@ A. 405.2 亿元    B. 415.9 亿元    C. 426.8 亿元    D. 438.4 亿元
     if (e && activePointerId !== null && e.pointerId !== activePointerId) return;
 
     const elapsed = performance.now() - activeDownTime;
-    if (state.fullHandwrite && !activeStroke.erasing && activeDownClient && elapsed < 260 && activeMaxDist < 7) {
+    if (state.fullHandwrite && !activeStroke.erasing && activeDownClient && elapsed < 350 && activeMaxDist < 14) {
       const tapPt = { x: activeDownClient.x, y: activeDownClient.y };
       abortActiveStroke();
       passthroughClick(tapPt.x, tapPt.y);
