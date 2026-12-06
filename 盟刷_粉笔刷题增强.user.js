@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         盟刷 - 粉笔刷题手写与笔记增强（痞帅·高盟）
 // @namespace    https://github.com/hai769057-max/mengshua
-// @version      1.1.0
+// @version      1.2.0
 // @description  在粉笔官网网页直接叠加「盟刷」工具栏：顶栏痞帅·高盟水印、手指滑屏与Apple Pencil/手写笔并行、完全手写模式、细笔/荧光/橡皮/撤销/清屏常驻、网页划词高亮、分屏错题笔记及高清PNG/PDF/Markdown导出（苹果Safari永久免签不过期）
 // @author       高盟
 // @match        https://*.fenbi.com/*
@@ -136,11 +136,12 @@
       box-shadow: 0 4px 12px rgba(0,0,0,0.2);
     }
 
-    #ms-canvas {
-      position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+    #ms-canvas-base, #ms-canvas-live {
+      position: fixed; inset: 0; width: 100%; height: 100%;
       z-index: 2147483630; pointer-events: none; background: transparent;
     }
-    #ms-canvas.full-handwrite { pointer-events: auto; touch-action: none; }
+    #ms-canvas-live { z-index: 2147483631; }
+    #ms-canvas-live.full-handwrite { pointer-events: auto; touch-action: none; }
 
     #ms-mode-badge {
       position: fixed; left: 12px; bottom: 14px; z-index: 2147483635;
@@ -272,8 +273,12 @@
   floatRestore.textContent = '盟刷工具栏';
   document.body.appendChild(floatRestore);
 
+  const baseCanvas = document.createElement('canvas');
+  baseCanvas.id = 'ms-canvas-base';
+  document.body.appendChild(baseCanvas);
+
   const canvas = document.createElement('canvas');
-  canvas.id = 'ms-canvas';
+  canvas.id = 'ms-canvas-live';
   document.body.appendChild(canvas);
 
   const modeBadge = document.createElement('div');
@@ -339,17 +344,28 @@
   `;
   document.body.appendChild(modalBg);
 
-  // -------------------- Drawing Canvas Engine (Scroll-Synced + Apple Pencil Parallel) --------------------
-  const ctx = canvas.getContext('2d');
+  // -------------------- Dual-Layer Low-Latency Drawing Engine (O(1) + Coalesced + Palm-Safe) --------------------
+  const baseCtx = baseCanvas.getContext('2d', { desynchronized: true }) || baseCanvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { desynchronized: true }) || canvas.getContext('2d');
   let activeStroke = null;
+  let activePointerId = null;
   let erasedInGesture = false;
+  let canvasRect = { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+  let liveDirty = false;
+  let rafScheduled = false;
 
   function resizeCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    canvasRect = rect;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.floor(window.innerWidth * dpr);
-    canvas.height = Math.floor(window.innerHeight * dpr);
+    const bw = Math.max(1, Math.floor(rect.width * dpr));
+    const bh = Math.max(1, Math.floor(rect.height * dpr));
+    baseCanvas.width = bw; baseCanvas.height = bh;
+    canvas.width = bw; canvas.height = bh;
+    baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    redrawCanvas();
+    redrawBaseCanvas();
+    redrawLiveCanvas();
   }
 
   function strokeWidthPx() {
@@ -367,36 +383,65 @@
     if (state.undoStack.length > 40) state.undoStack.shift();
   }
 
-  function redrawCanvas() {
-    ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+  function drawSingleStroke(targetCtx, s, sx, sy) {
+    if (!s || !s.pts || !s.pts.length) return;
+    targetCtx.beginPath();
+    targetCtx.strokeStyle = s.color;
+    targetCtx.globalAlpha = s.hl ? 0.36 : 1.0;
+    targetCtx.lineWidth = s.w;
+    targetCtx.lineJoin = 'round';
+    targetCtx.lineCap = s.hl ? 'square' : 'round';
+    targetCtx.moveTo(s.pts[0].x - sx, s.pts[0].y - sy);
+    if (s.pts.length === 1) {
+      targetCtx.lineTo(s.pts[0].x - sx + 0.5, s.pts[0].y - sy + 0.5);
+    } else if (s.pts.length === 2) {
+      targetCtx.lineTo(s.pts[1].x - sx, s.pts[1].y - sy);
+    } else {
+      for (let i = 1; i < s.pts.length - 1; i++) {
+        const p0 = s.pts[i], p1 = s.pts[i + 1];
+        targetCtx.quadraticCurveTo(p0.x - sx, p0.y - sy, (p0.x + p1.x) / 2 - sx, (p0.y + p1.y) / 2 - sy);
+      }
+      const last = s.pts[s.pts.length - 1];
+      targetCtx.lineTo(last.x - sx, last.y - sy);
+    }
+    targetCtx.stroke();
+    targetCtx.globalAlpha = 1.0;
+  }
+
+  function redrawBaseCanvas() {
+    baseCtx.clearRect(0, 0, canvasRect.width, canvasRect.height);
     if (!state.strokes.length) return;
     const sx = window.scrollX || 0;
     const sy = window.scrollY || 0;
-    ctx.save();
-    ctx.translate(-sx, -sy);
     for (const s of state.strokes) {
-      if (!s.pts.length) continue;
-      ctx.beginPath();
-      ctx.strokeStyle = s.color;
-      ctx.globalAlpha = s.hl ? 0.36 : 1.0;
-      ctx.lineWidth = s.w;
-      ctx.lineJoin = 'round';
-      ctx.lineCap = s.hl ? 'square' : 'round';
-      ctx.moveTo(s.pts[0].x, s.pts[0].y);
-      if (s.pts.length === 1) {
-        ctx.lineTo(s.pts[0].x + 0.5, s.pts[0].y + 0.5);
-      } else {
-        for (let i = 1; i < s.pts.length; i++) {
-          const prev = s.pts[i - 1], cur = s.pts[i];
-          ctx.quadraticCurveTo(prev.x, prev.y, (prev.x + cur.x) / 2, (prev.y + cur.y) / 2);
-        }
-        const last = s.pts[s.pts.length - 1];
-        ctx.lineTo(last.x, last.y);
-      }
-      ctx.stroke();
+      drawSingleStroke(baseCtx, s, sx, sy);
     }
-    ctx.restore();
-    ctx.globalAlpha = 1.0;
+  }
+
+  function redrawLiveCanvas() {
+    ctx.clearRect(0, 0, canvasRect.width, canvasRect.height);
+    if (!activeStroke || activeStroke.erasing) return;
+    const sx = window.scrollX || 0;
+    const sy = window.scrollY || 0;
+    drawSingleStroke(ctx, activeStroke, sx, sy);
+  }
+
+  function scheduleLiveFlush() {
+    liveDirty = true;
+    if (rafScheduled) return;
+    rafScheduled = true;
+    requestAnimationFrame(() => {
+      rafScheduled = false;
+      if (liveDirty) {
+        liveDirty = false;
+        redrawLiveCanvas();
+      }
+    });
+  }
+
+  function redrawCanvas() {
+    redrawBaseCanvas();
+    redrawLiveCanvas();
   }
 
   function isInsideUi(target) {
@@ -415,7 +460,7 @@
           erasedInGesture = true;
         }
         state.strokes.splice(i, 1);
-        redrawCanvas();
+        redrawBaseCanvas();
         return;
       }
     }
@@ -423,61 +468,104 @@
 
   function shouldCapturePointer(e) {
     if (isInsideUi(e.target)) return false;
-    if (e.pointerType === 'pen') return true; // Apple Pencil / Stylus ALWAYS draws while finger scrolls!
-    return state.fullHandwrite && e.isPrimary;
+    if (e.pointerType === 'pen') return true;
+    if (!state.fullHandwrite) return false;
+    if (e.pointerType === 'mouse') return e.button === 0 || (e.buttons & 1) === 1;
+    return e.isPrimary;
   }
 
+  function toDocPoint(ev) {
+    return {
+      x: (ev.clientX - canvasRect.left) + (window.scrollX || 0),
+      y: (ev.clientY - canvasRect.top) + (window.scrollY || 0)
+    };
+  }
+
+  // Prevent browser touch scrolling / gesture recognizer from cancelling stylus or full-handwrite strokes!
+  function onTouchGuard(e) {
+    if (isInsideUi(e.target)) return;
+    const hasStylus = Array.from(e.touches || []).some((t) => t.touchType === 'stylus');
+    if (state.fullHandwrite || hasStylus) {
+      if (e.cancelable) e.preventDefault();
+    }
+  }
+  window.addEventListener('touchstart', onTouchGuard, { capture: true, passive: false });
+  window.addEventListener('touchmove', onTouchGuard, { capture: true, passive: false });
+
   window.addEventListener('pointerdown', (e) => {
+    if (activePointerId !== null && activePointerId !== e.pointerId) return;
     if (!shouldCapturePointer(e)) return;
+    canvasRect = canvas.getBoundingClientRect();
     e.preventDefault();
     e.stopPropagation();
-    const docX = e.clientX + (window.scrollX || 0);
-    const docY = e.clientY + (window.scrollY || 0);
-    if (state.tool === 'eraser') {
+    activePointerId = e.pointerId;
+    const pt = toDocPoint(e);
+    const useEraser = (state.tool === 'eraser' || e.button === 5 || (e.buttons & 32) === 32);
+    if (useEraser) {
       erasedInGesture = false;
-      eraseAt(docX, docY);
+      eraseAt(pt.x, pt.y);
       activeStroke = { erasing: true };
     } else {
       pushUndo();
       state.redoStack = [];
-      const s = {
-        pts: [{ x: docX, y: docY }],
+      activeStroke = {
+        pts: [pt],
         color: state.color,
         w: strokeWidthPx(),
         hl: state.tool === 'highlighter'
       };
-      state.strokes.push(s);
-      activeStroke = s;
-      redrawCanvas();
+      redrawLiveCanvas();
     }
   }, { capture: true, passive: false });
 
   window.addEventListener('pointermove', (e) => {
-    if (!activeStroke) return;
-    if (!state.fullHandwrite && e.pointerType !== 'pen') return;
+    if (!activeStroke || e.pointerId !== activePointerId) return;
     e.preventDefault();
     e.stopPropagation();
-    const docX = e.clientX + (window.scrollX || 0);
-    const docY = e.clientY + (window.scrollY || 0);
+    const samples = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e];
+    const events = samples && samples.length ? samples : [e];
     if (activeStroke.erasing) {
-      eraseAt(docX, docY);
-    } else {
+      for (const ev of events) {
+        const pt = toDocPoint(ev);
+        eraseAt(pt.x, pt.y);
+      }
+      return;
+    }
+    let added = false;
+    for (const ev of events) {
+      const pt = toDocPoint(ev);
       const last = activeStroke.pts[activeStroke.pts.length - 1];
-      if (!last || Math.hypot(docX - last.x, docY - last.y) >= 1.8) {
-        activeStroke.pts.push({ x: docX, y: docY });
-        redrawCanvas();
+      if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 1.2) {
+        activeStroke.pts.push(pt);
+        added = true;
       }
     }
+    if (added) scheduleLiveFlush();
   }, { capture: true, passive: false });
 
-  function endStroke() {
+  function finishStroke(e) {
+    if (!activeStroke) return;
+    if (e && activePointerId !== null && e.pointerId !== activePointerId) return;
+    if (!activeStroke.erasing && activeStroke.pts && activeStroke.pts.length) {
+      state.strokes.push(activeStroke);
+      const sx = window.scrollX || 0;
+      const sy = window.scrollY || 0;
+      drawSingleStroke(baseCtx, activeStroke, sx, sy);
+    }
     activeStroke = null;
+    activePointerId = null;
     erasedInGesture = false;
+    ctx.clearRect(0, 0, canvasRect.width, canvasRect.height);
   }
-  window.addEventListener('pointerup', endStroke, true);
-  window.addEventListener('pointercancel', endStroke, true);
+  window.addEventListener('pointerup', finishStroke, true);
+  window.addEventListener('pointercancel', finishStroke, true);
   window.addEventListener('resize', resizeCanvas);
-  window.addEventListener('scroll', redrawCanvas, { passive: true });
+  let scrollRaf = false;
+  window.addEventListener('scroll', () => {
+    if (scrollRaf) return;
+    scrollRaf = true;
+    requestAnimationFrame(() => { scrollRaf = false; redrawCanvas(); });
+  }, { passive: true });
   resizeCanvas();
 
   // -------------------- Toolbar Controls --------------------

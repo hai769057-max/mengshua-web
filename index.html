@@ -109,11 +109,12 @@
     }
     mark[data-ms-hl="1"] { border-radius: 3px; padding: 0 2px; color: inherit; }
 
-    /* Transparent Drawing Overlay over Study Scroll */
-    #drawCanvas {
-      position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    /* Transparent Dual-Layer Drawing Overlay over Study Scroll */
+    #baseCanvas, #drawCanvas {
+      position: absolute; inset: 0; width: 100%; height: 100%;
       z-index: 20; pointer-events: none; background: transparent;
     }
+    #drawCanvas { z-index: 21; }
     #drawCanvas.full-handwrite { pointer-events: auto; touch-action: none; }
 
     .mode-badge {
@@ -289,7 +290,8 @@ A. 405.2 亿元    B. 415.9 亿元    C. 426.8 亿元    D. 438.4 亿元
         </div>
       </div>
 
-      <!-- Transparent Drawing Canvas over Study Area -->
+      <!-- Transparent Dual-Layer Drawing Canvas over Study Area -->
+      <canvas id="baseCanvas"></canvas>
       <canvas id="drawCanvas"></canvas>
       <div class="mode-badge" id="modeBadge">✍️ 完全手写模式（单指/鼠标直接勾画，点顶栏“完全手写”切回滑屏）</div>
     </div>
@@ -398,21 +400,32 @@ A. 405.2 亿元    B. 415.9 亿元    C. 426.8 亿元    D. 438.4 亿元
     return String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
   }
 
-  // -------------------- Canvas Engine (Scroll-Synced + Apple Pencil Parallel) --------------------
+  // -------------------- Dual-Layer Low-Latency Canvas Engine (O(1) + Coalesced + Anti-Cancel) --------------------
   const stageCol = document.getElementById('stageCol');
   const studyScroll = document.getElementById('studyScroll');
+  const baseCanvas = document.getElementById('baseCanvas');
   const canvas = document.getElementById('drawCanvas');
-  const ctx = canvas.getContext('2d');
+  const baseCtx = baseCanvas.getContext('2d', { desynchronized: true }) || baseCanvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { desynchronized: true }) || canvas.getContext('2d');
   let activeStroke = null;
+  let activePointerId = null;
   let erasedInGesture = false;
+  let canvasRect = { left: 0, top: 0, width: 1, height: 1 };
+  let liveDirty = false;
+  let rafScheduled = false;
 
   function resizeCanvas() {
-    const r = stageCol.getBoundingClientRect();
+    const r = canvas.getBoundingClientRect();
+    canvasRect = r;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.max(1, Math.floor(r.width * dpr));
-    canvas.height = Math.max(1, Math.floor(r.height * dpr));
+    const bw = Math.max(1, Math.floor(r.width * dpr));
+    const bh = Math.max(1, Math.floor(r.height * dpr));
+    baseCanvas.width = bw; baseCanvas.height = bh;
+    canvas.width = bw; canvas.height = bh;
+    baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    redraw();
+    redrawBase();
+    redrawLive();
   }
   function strokeW() {
     if (state.tool === 'highlighter') return [14, 22, 30][state.widthLevel];
@@ -422,35 +435,50 @@ A. 405.2 亿元    B. 415.9 亿元    C. 426.8 亿元    D. 438.4 亿元
   function cloneStrokes(arr) { return arr.map(s => ({ ...s, pts: s.pts.map(p => ({ x: p.x, y: p.y })) })); }
   function pushUndo() { state.undoStack.push(cloneStrokes(state.strokes)); if (state.undoStack.length > 40) state.undoStack.shift(); }
 
-  function redraw() {
-    const r = stageCol.getBoundingClientRect();
-    ctx.clearRect(0, 0, r.width, r.height);
-    if (!state.strokes.length) return;
-    ctx.save();
-    ctx.translate(-studyScroll.scrollLeft, -studyScroll.scrollTop);
-    for (const s of state.strokes) {
-      if (!s.pts.length) continue;
-      ctx.beginPath();
-      ctx.strokeStyle = s.color;
-      ctx.globalAlpha = s.hl ? 0.36 : 1.0;
-      ctx.lineWidth = s.w;
-      ctx.lineJoin = 'round';
-      ctx.lineCap = s.hl ? 'square' : 'round';
-      ctx.moveTo(s.pts[0].x, s.pts[0].y);
-      if (s.pts.length === 1) ctx.lineTo(s.pts[0].x + 0.5, s.pts[0].y + 0.5);
-      else {
-        for (let i = 1; i < s.pts.length; i++) {
-          const p0 = s.pts[i-1], p1 = s.pts[i];
-          ctx.quadraticCurveTo(p0.x, p0.y, (p0.x+p1.x)/2, (p0.y+p1.y)/2);
-        }
-        const last = s.pts[s.pts.length-1];
-        ctx.lineTo(last.x, last.y);
+  function drawStrokeOn(targetCtx, s, sx, sy) {
+    if (!s || !s.pts || !s.pts.length) return;
+    targetCtx.beginPath();
+    targetCtx.strokeStyle = s.color;
+    targetCtx.globalAlpha = s.hl ? 0.36 : 1.0;
+    targetCtx.lineWidth = s.w;
+    targetCtx.lineJoin = 'round';
+    targetCtx.lineCap = s.hl ? 'square' : 'round';
+    targetCtx.moveTo(s.pts[0].x - sx, s.pts[0].y - sy);
+    if (s.pts.length === 1) targetCtx.lineTo(s.pts[0].x - sx + 0.5, s.pts[0].y - sy + 0.5);
+    else if (s.pts.length === 2) targetCtx.lineTo(s.pts[1].x - sx, s.pts[1].y - sy);
+    else {
+      for (let i = 1; i < s.pts.length - 1; i++) {
+        const p0 = s.pts[i], p1 = s.pts[i+1];
+        targetCtx.quadraticCurveTo(p0.x - sx, p0.y - sy, (p0.x+p1.x)/2 - sx, (p0.y+p1.y)/2 - sy);
       }
-      ctx.stroke();
+      const last = s.pts[s.pts.length-1];
+      targetCtx.lineTo(last.x - sx, last.y - sy);
     }
-    ctx.restore();
-    ctx.globalAlpha = 1.0;
+    targetCtx.stroke();
+    targetCtx.globalAlpha = 1.0;
   }
+
+  function redrawBase() {
+    baseCtx.clearRect(0, 0, canvasRect.width, canvasRect.height);
+    if (!state.strokes.length) return;
+    const sx = studyScroll.scrollLeft, sy = studyScroll.scrollTop;
+    for (const s of state.strokes) drawStrokeOn(baseCtx, s, sx, sy);
+  }
+  function redrawLive() {
+    ctx.clearRect(0, 0, canvasRect.width, canvasRect.height);
+    if (!activeStroke || activeStroke.erasing) return;
+    drawStrokeOn(ctx, activeStroke, studyScroll.scrollLeft, studyScroll.scrollTop);
+  }
+  function scheduleLive() {
+    liveDirty = true;
+    if (rafScheduled) return;
+    rafScheduled = true;
+    requestAnimationFrame(() => {
+      rafScheduled = false;
+      if (liveDirty) { liveDirty = false; redrawLive(); }
+    });
+  }
+  function redraw() { redrawBase(); redrawLive(); }
 
   function eraseAt(dx, dy) {
     for (let i = state.strokes.length - 1; i >= 0; i--) {
@@ -458,17 +486,16 @@ A. 405.2 亿元    B. 415.9 亿元    C. 426.8 亿元    D. 438.4 亿元
       if (s.pts.some(p => Math.hypot(p.x - dx, p.y - dy) <= 22 + s.w * 0.5)) {
         if (!erasedInGesture) { pushUndo(); state.redoStack = []; erasedInGesture = true; }
         state.strokes.splice(i, 1);
-        redraw();
+        redrawBase();
         return;
       }
     }
   }
 
   function toDocCoord(e) {
-    const r = stageCol.getBoundingClientRect();
     return {
-      x: (e.clientX - r.left) + studyScroll.scrollLeft,
-      y: (e.clientY - r.top) + studyScroll.scrollTop
+      x: (e.clientX - canvasRect.left) + studyScroll.scrollLeft,
+      y: (e.clientY - canvasRect.top) + studyScroll.scrollTop
     };
   }
 
@@ -476,45 +503,80 @@ A. 405.2 亿元    B. 415.9 亿元    C. 426.8 亿元    D. 438.4 亿元
     if (!stageCol.contains(e.target)) return false;
     if (e.target.closest('.stage-tabs, button, input, a')) return false;
     if (e.pointerType === 'pen') return true;
-    return state.fullHandwrite && e.isPrimary;
+    if (!state.fullHandwrite) return false;
+    if (e.pointerType === 'mouse') return e.button === 0 || (e.buttons & 1) === 1;
+    return e.isPrimary;
   }
 
+  function onStageTouchGuard(e) {
+    if (e.target.closest('.stage-tabs, button, input, a')) return;
+    const hasStylus = Array.from(e.touches || []).some(t => t.touchType === 'stylus');
+    if (state.fullHandwrite || hasStylus) {
+      if (e.cancelable) e.preventDefault();
+    }
+  }
+  stageCol.addEventListener('touchstart', onStageTouchGuard, { capture: true, passive: false });
+  stageCol.addEventListener('touchmove', onStageTouchGuard, { capture: true, passive: false });
+
   stageCol.addEventListener('pointerdown', e => {
+    if (activePointerId !== null && activePointerId !== e.pointerId) return;
     if (!shouldDrawEvent(e)) return;
+    canvasRect = canvas.getBoundingClientRect();
     e.preventDefault(); e.stopPropagation();
+    activePointerId = e.pointerId;
     const { x, y } = toDocCoord(e);
-    if (state.tool === 'eraser') {
+    const useEraser = (state.tool === 'eraser' || e.button === 5 || (e.buttons & 32) === 32);
+    if (useEraser) {
       erasedInGesture = false;
       eraseAt(x, y);
       activeStroke = { erasing: true };
     } else {
       pushUndo(); state.redoStack = [];
-      const s = { pts: [{ x, y }], color: state.color, w: strokeW(), hl: state.tool === 'highlighter' };
-      state.strokes.push(s);
-      activeStroke = s;
-      redraw();
+      activeStroke = { pts: [{ x, y }], color: state.color, w: strokeW(), hl: state.tool === 'highlighter' };
+      redrawLive();
     }
   }, { capture: true, passive: false });
 
   window.addEventListener('pointermove', e => {
-    if (!activeStroke) return;
-    if (!state.fullHandwrite && e.pointerType !== 'pen') return;
+    if (!activeStroke || e.pointerId !== activePointerId) return;
     e.preventDefault();
-    const { x, y } = toDocCoord(e);
-    if (activeStroke.erasing) eraseAt(x, y);
-    else {
+    const samples = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e];
+    const events = samples && samples.length ? samples : [e];
+    if (activeStroke.erasing) {
+      for (const ev of events) { const pt = toDocCoord(ev); eraseAt(pt.x, pt.y); }
+      return;
+    }
+    let added = false;
+    for (const ev of events) {
+      const { x, y } = toDocCoord(ev);
       const last = activeStroke.pts[activeStroke.pts.length - 1];
-      if (!last || Math.hypot(x - last.x, y - last.y) >= 1.8) {
+      if (!last || Math.hypot(x - last.x, y - last.y) >= 1.2) {
         activeStroke.pts.push({ x, y });
-        redraw();
+        added = true;
       }
     }
+    if (added) scheduleLive();
   }, { capture: true, passive: false });
 
-  const stopDraw = () => { activeStroke = null; erasedInGesture = false; };
+  function stopDraw(e) {
+    if (!activeStroke) return;
+    if (e && activePointerId !== null && e.pointerId !== activePointerId) return;
+    if (!activeStroke.erasing && activeStroke.pts && activeStroke.pts.length) {
+      state.strokes.push(activeStroke);
+      drawStrokeOn(baseCtx, activeStroke, studyScroll.scrollLeft, studyScroll.scrollTop);
+    }
+    activeStroke = null;
+    activePointerId = null;
+    erasedInGesture = false;
+    ctx.clearRect(0, 0, canvasRect.width, canvasRect.height);
+  }
   window.addEventListener('pointerup', stopDraw, true);
   window.addEventListener('pointercancel', stopDraw, true);
-  studyScroll.addEventListener('scroll', redraw, { passive: true });
+  let sRaf = false;
+  studyScroll.addEventListener('scroll', () => {
+    if (sRaf) return; sRaf = true;
+    requestAnimationFrame(() => { sRaf = false; redraw(); });
+  }, { passive: true });
   window.addEventListener('resize', resizeCanvas);
 
   // -------------------- Toolbar & Mode Controls --------------------
@@ -688,6 +750,7 @@ A. 405.2 亿元    B. 415.9 亿元    C. 426.8 亿元    D. 438.4 亿元
       const r = stageCol.getBoundingClientRect();
       out.width = Math.round(r.width); out.height = Math.round(r.height);
       c.fillStyle = '#FFFFFF'; c.fillRect(0, 0, out.width, out.height);
+      c.drawImage(baseCanvas, 0, 0, out.width, out.height);
       c.drawImage(canvas, 0, 0, out.width, out.height);
       setNotesOpen(true);
       openEditor({
