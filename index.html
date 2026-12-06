@@ -1,0 +1,1012 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="盟刷" />
+  <meta name="theme-color" content="#1E3A8A" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <title>盟刷 · 痞帅高盟（在线刷题手写与笔记工作台）</title>
+  <style>
+    :root {
+      --primary: #1D4ED8;
+      --primary-dark: #1E3A8A;
+      --accent: #0D9488;
+      --bg: #F8FAFC;
+      --card: #FFFFFF;
+      --border: #E2E8F0;
+      --text: #0F172A;
+      --muted: #64748B;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      overscroll-behavior: none;
+    }
+    .app-shell { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+
+    /* Top Interactive Toolbar with Watermark */
+    .topbar {
+      position: relative; background: #fff; border-bottom: 1px solid var(--border);
+      box-shadow: 0 2px 8px rgba(15,23,42,0.06); z-index: 50; flex: 0 0 auto;
+    }
+    .topbar-row {
+      position: relative; height: 50px; display: flex; align-items: center; gap: 6px;
+      padding: 0 10px; overflow-x: auto; white-space: nowrap; -webkit-overflow-scrolling: touch;
+    }
+    .topbar-row::-webkit-scrollbar { display: none; }
+    .wm-layer {
+      position: absolute; inset: 0; pointer-events: none; overflow: hidden;
+      display: flex; align-items: center; justify-content: space-around; z-index: 0;
+    }
+    .wm-txt {
+      font-size: 14px; font-weight: 800; font-style: italic;
+      color: rgba(30, 58, 138, 0.22); transform: rotate(-4deg); white-space: nowrap;
+    }
+    .btn {
+      position: relative; z-index: 1; flex: 0 0 auto; height: 32px; padding: 0 10px;
+      border-radius: 16px; border: 1px solid var(--border); background: #F1F5F9;
+      color: var(--text); font-size: 12.5px; font-weight: 500; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; text-decoration: none;
+      user-select: none; -webkit-user-select: none;
+    }
+    .btn.brand { background: #DBEAFE; border-color: #3B82F6; color: var(--primary-dark); font-weight: 800; }
+    .btn.primary { background: #1D4ED8; border-color: #1D4ED8; color: #fff; font-weight: 700; }
+    .btn.active { background: #DBEAFE; border-color: #3B82F6; color: var(--primary-dark); font-weight: 700; }
+    .btn.draw { background: #FEF3C7; border-color: #D97706; color: #92400E; font-weight: 700; }
+    .btn.danger { color: #DC2626; }
+
+    .palette-row {
+      display: none; height: 42px; background: #FFFBEB; border-top: 1px solid #FDE68A;
+      align-items: center; gap: 8px; padding: 0 12px; overflow-x: auto; white-space: nowrap;
+    }
+    .palette-row.open { display: flex; }
+    .color-dot {
+      width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; flex: 0 0 auto;
+    }
+    .color-dot.active { border-color: #D97706; box-shadow: 0 0 0 2px #FDE68A; }
+
+    /* Workspace Split */
+    .workspace { flex: 1; display: flex; min-height: 0; position: relative; }
+    .stage-col { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; overflow: hidden; }
+
+    /* Sub-tabs inside Study Stage */
+    .stage-tabs {
+      display: flex; align-items: center; gap: 6px; padding: 8px 12px;
+      background: #F8FAFC; border-bottom: 1px solid var(--border); flex: 0 0 auto; overflow-x: auto;
+    }
+    .stage-tabs::-webkit-scrollbar { display: none; }
+
+    /* Interactive Question Stage (Scrollable Content + Scroll-Synced Canvas) */
+    .study-scroll {
+      flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; position: relative; padding: 14px;
+    }
+    .study-card {
+      max-width: 880px; margin: 0 auto 14px; background: #fff; border: 1px solid var(--border);
+      border-radius: 14px; padding: 16px; box-shadow: 0 1px 4px rgba(15,23,42,0.04);
+    }
+    .banner-info {
+      background: #EFF6FF; border: 1px solid #BFDBFE; color: #1E3A8A;
+      border-radius: 10px; padding: 10px 14px; font-size: 12.5px; line-height: 1.65; margin-bottom: 12px;
+    }
+    .drop-zone {
+      border: 2px dashed #CBD5E1; border-radius: 12px; padding: 18px; text-align: center;
+      color: var(--muted); background: #F8FAFC; cursor: pointer; transition: border-color 0.2s;
+    }
+    .drop-zone:hover { border-color: var(--primary); color: var(--primary-dark); }
+    #questionImgWrap { position: relative; margin-top: 10px; display: none; text-align: center; }
+    #questionImg { max-width: 100%; border-radius: 8px; border: 1px solid var(--border); display: block; margin: 0 auto; }
+
+    #textPracticeBox {
+      min-height: 220px; outline: none; padding: 14px; border: 1px solid var(--border);
+      border-radius: 10px; background: #FFFDF7; font-size: 15px; line-height: 1.9;
+      white-space: pre-wrap; user-select: text; -webkit-user-select: text;
+    }
+    mark[data-ms-hl="1"] { border-radius: 3px; padding: 0 2px; color: inherit; }
+
+    /* Transparent Drawing Overlay over Study Scroll */
+    #drawCanvas {
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+      z-index: 20; pointer-events: none; background: transparent;
+    }
+    #drawCanvas.full-handwrite { pointer-events: auto; touch-action: none; }
+
+    .mode-badge {
+      position: absolute; left: 12px; bottom: 12px; z-index: 30;
+      background: rgba(217, 119, 6, 0.92); color: #fff; padding: 6px 12px;
+      border-radius: 10px; font-size: 12px; font-weight: 700; display: none; pointer-events: none;
+    }
+
+    /* Notes Side Panel (Tablet Split / Phone Full Drawer) */
+    .notes-panel {
+      width: 370px; max-width: 100%; background: var(--bg); border-left: 1px solid var(--border);
+      display: none; flex-direction: column; z-index: 40;
+    }
+    .notes-panel.open { display: flex; }
+    @media (max-width: 760px) {
+      .notes-panel.open {
+        position: fixed; top: 50px; left: 0; right: 0; bottom: 0; width: 100%; border-left: none;
+      }
+    }
+    .np-hdr {
+      display: flex; align-items: center; gap: 6px; padding: 10px; background: #fff; border-bottom: 1px solid var(--border);
+    }
+    .np-hdr h3 { margin: 0; font-size: 15px; flex: 1; }
+    .np-search { padding: 8px; background: #fff; border-bottom: 1px solid var(--border); }
+    .np-search input {
+      width: 100%; padding: 7px 12px; border-radius: 16px; border: 1px solid var(--border);
+      background: #F1F5F9; font-size: 12.5px; outline: none;
+    }
+    .chips { display: flex; gap: 5px; overflow-x: auto; margin-top: 6px; }
+    .chips::-webkit-scrollbar { display: none; }
+    .np-quick { margin: 8px; padding: 8px; background: #fff; border: 1px solid var(--border); border-radius: 12px; }
+    .np-quick textarea {
+      width: 100%; border: none; outline: none; resize: none; font-size: 13px; min-height: 44px; font-family: inherit;
+    }
+    .notes-list { flex: 1; overflow-y: auto; padding: 0 8px 16px; -webkit-overflow-scrolling: touch; }
+    .note-card {
+      background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 10px; margin-bottom: 8px;
+    }
+    .note-top { display: flex; align-items: center; gap: 6px; }
+    .tag { background: #DBEAFE; color: var(--primary-dark); font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 10px; }
+    .note-title { font-size: 13.5px; font-weight: 700; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .note-time { font-size: 10.5px; color: #94A3B8; }
+    .note-quote { margin-top: 6px; padding: 6px 8px; background: #FEF9C3; color: #713F12; border-radius: 6px; font-size: 12px; white-space: pre-wrap; }
+    .note-body { margin-top: 6px; font-size: 12.5px; color: #334155; line-height: 1.5; white-space: pre-wrap; }
+    .note-img { width: 100%; max-height: 150px; object-fit: cover; border-radius: 8px; margin-top: 6px; border: 1px solid var(--border); cursor: pointer; }
+    .note-ops { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; font-size: 12px; }
+    .note-ops button { border: none; background: transparent; cursor: pointer; color: var(--primary); padding: 2px 4px; }
+    .note-ops button.del { color: #DC2626; }
+
+    /* Popups & Modals */
+    .hl-menu {
+      position: fixed; top: 54px; left: 12px; z-index: 80; background: #fff;
+      border: 1px solid #CBD5E1; border-radius: 12px; box-shadow: 0 8px 24px rgba(15,23,42,0.16);
+      padding: 6px; display: none; min-width: 180px;
+    }
+    .hl-menu button {
+      display: block; width: 100%; text-align: left; padding: 8px 10px; border: none;
+      background: transparent; border-radius: 8px; font-size: 13px; cursor: pointer; color: var(--text);
+    }
+    .hl-menu button:hover { background: #F1F5F9; }
+
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(15,23,42,0.45); z-index: 100;
+      display: none; align-items: center; justify-content: center; padding: 14px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      background: #fff; border-radius: 14px; width: 100%; max-width: 460px; max-height: 90dvh; overflow-y: auto;
+      padding: 16px; box-shadow: 0 12px 32px rgba(15,23,42,0.25);
+    }
+    .modal h4 { margin: 0 0 10px; font-size: 15px; }
+    .modal label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 4px; }
+    .modal input, .modal select, .modal textarea {
+      width: 100%; padding: 8px 10px; border: 1px solid #CBD5E1; border-radius: 8px; font-size: 13px; font-family: inherit;
+    }
+
+    #floatRestore {
+      position: fixed; top: 10px; right: 10px; z-index: 90;
+      background: rgba(30,58,138,0.9); color: #fff; border: none; border-radius: 18px;
+      padding: 7px 14px; font-size: 12px; font-weight: 700; cursor: pointer; display: none;
+    }
+    #toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 120;
+      background: rgba(15,23,42,0.88); color: #fff; padding: 8px 16px; border-radius: 18px;
+      font-size: 12.5px; font-weight: 600; pointer-events: none; opacity: 0; transition: opacity 0.2s;
+    }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- Top Interactive Toolbar -->
+  <header class="topbar" id="topbar">
+    <div class="topbar-row">
+      <div class="wm-layer">
+        <span class="wm-txt">痞帅 · 高盟</span>
+        <span class="wm-txt">痞帅 · 高盟</span>
+        <span class="wm-txt">痞帅 · 高盟</span>
+      </div>
+      <span class="btn brand">盟刷 · 痞帅高盟</span>
+      <a class="btn primary" href="https://www.fenbi.com/page/home" target="_blank" rel="noopener">🚀 打开粉笔官网</a>
+      <button class="btn active" id="btnMode">🖐滑屏+笔写</button>
+      <button class="btn draw" id="btnPen">✏️细笔</button>
+      <button class="btn" id="btnHl">荧光</button>
+      <button class="btn" id="btnEraser">橡皮</button>
+      <button class="btn" id="btnUndo">撤销</button>
+      <button class="btn danger" id="btnClear">清屏</button>
+      <button class="btn" id="btnPalette">🎨调色</button>
+      <button class="btn" id="btnHighlight">🖍划词</button>
+      <button class="btn" id="btnCapture">📸存题图</button>
+      <button class="btn" id="btnNotes">📝笔记</button>
+      <button class="btn" id="btnHide">沉浸</button>
+    </div>
+    <div class="palette-row" id="paletteRow">
+      <span style="font-size:12px;color:#92400E;font-weight:700;">笔色:</span>
+      <button class="color-dot active" data-c="#DC2626" style="background:#DC2626" title="红"></button>
+      <button class="color-dot" data-c="#2563EB" style="background:#2563EB" title="蓝"></button>
+      <button class="color-dot" data-c="#EAB308" style="background:#EAB308" title="黄"></button>
+      <button class="color-dot" data-c="#059669" style="background:#059669" title="绿"></button>
+      <button class="color-dot" data-c="#0F172A" style="background:#0F172A" title="黑"></button>
+      <button class="btn" id="btnWidth">线宽:中</button>
+      <button class="btn" id="btnRedo">重做</button>
+      <button class="btn" id="btnPaletteClose">收起</button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="workspace">
+    <div class="stage-col" id="stageCol">
+      <div class="stage-tabs">
+        <button class="btn active" id="tabImageMode">📷 题图/截屏手写刷题</button>
+        <button class="btn" id="tabTextMode">📄 题干文本划词高亮</button>
+        <a class="btn" href="./盟刷_粉笔刷题增强.user.js" download="盟刷_粉笔刷题增强.user.js">⬇️ Safari扩展脚本</a>
+      </div>
+
+      <div class="study-scroll" id="studyScroll">
+        <!-- Mode 1: Question Screenshot / Image Board -->
+        <div id="paneImage">
+          <div class="study-card">
+            <div class="banner-info">
+              <strong>使用方式（永久免签、苹果/安卓/电脑浏览器通用）：</strong><br/>
+              1. 点顶部 <b>「🚀 打开粉笔官网」</b> 去粉笔刷题（iPad 建议系统分屏：左开粉笔、右开本网页）；<br/>
+              2. 遇到错题/难题直接截屏或复制图片，点下方选图或按 <b>Ctrl+V 粘贴</b> 进来 → 用 Apple Pencil（默认 <b>🖐滑屏+笔写</b> 直接画）或切 <b>✍️完全手写</b> 单指/鼠标勾画演算；<br/>
+              3. 点顶栏 <b>「📸存题图」</b> 一键把“原题图 + 你的手写笔迹”合成高清图存入右侧笔记，支持随时导出 <b>PNG 长图 / A4 PDF / Markdown</b>！<br/>
+              <span style="color:#475569;">（注：粉笔官网开启了 <code>X-Frame-Options: SAMEORIGIN</code> 防嵌套策略，任何纯网页无法用 iframe 直接内嵌粉笔；若希望把本工具栏直接叠加进真实粉笔页面，可点上方下载 Safari 扩展脚本配合 App Store 免费 <b>Userscripts</b> 使用。）</span>
+            </div>
+            <input type="file" id="imgFileInput" accept="image/*" style="display:none" />
+            <div class="drop-zone" id="dropZone">
+              <div style="font-size:15px;font-weight:700;margin-bottom:4px;">📷 点击从相册/电脑选择粉笔题目截图，或直接按 Ctrl+V 粘贴图片</div>
+              <div style="font-size:12px;">导入后可直接用细笔、荧光笔、橡皮在原题上圈画，并一键连同笔迹保存进错题笔记</div>
+            </div>
+            <div id="questionImgWrap">
+              <img id="questionImg" alt="题目截图" />
+              <div style="margin-top:8px;display:flex;justify-content:center;gap:8px;">
+                <button class="btn" id="btnReplaceImg">更换题图</button>
+                <button class="btn danger" id="btnRemoveImg">移除题图</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mode 2: Editable Text Practice & DOM Highlighter -->
+        <div id="paneText" style="display:none;">
+          <div class="study-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:8px;flex-wrap:wrap;">
+              <strong style="font-size:14px;">粘贴粉笔题干 / 申论材料（支持长按选词点顶栏“🖍划词”标荧光色或摘录）</strong>
+              <button class="btn" id="btnClearText">清空文本</button>
+            </div>
+            <div id="textPracticeBox" contenteditable="true">【示例题 · 资料分析】2025 年某省农产品区域公用品牌总产值达 467.88 亿元，同比增长 12.5%，则 2024 年该省品牌产值约为多少亿元？
+A. 405.2 亿元    B. 415.9 亿元    C. 426.8 亿元    D. 438.4 亿元
+
+（提示：可以直接把粉笔网页里的题干和解析复制粘贴到这里，拖选重点句子点顶栏「🖍划词」标荧光色，或用 Apple Pencil / 「✍️完全手写」直接圈画！）</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Transparent Drawing Canvas over Study Area -->
+      <canvas id="drawCanvas"></canvas>
+      <div class="mode-badge" id="modeBadge">✍️ 完全手写模式（单指/鼠标直接勾画，点顶栏“完全手写”切回滑屏）</div>
+    </div>
+
+    <!-- Notes Panel -->
+    <aside class="notes-panel" id="notesPanel">
+      <div class="np-hdr">
+        <h3>盟刷笔记</h3>
+        <button class="btn active" id="btnNewNote">+ 新建</button>
+        <button class="btn" id="btnExpPng">导出图</button>
+        <button class="btn" id="btnExpPdf">导出PDF</button>
+        <button class="btn" id="btnExpMd">MD</button>
+        <button class="btn" id="btnCloseNotes">✕</button>
+      </div>
+      <div class="np-search">
+        <input id="inpSearch" placeholder="搜索笔记标题、正文或摘录..." />
+        <div class="chips" id="subjectChips"></div>
+      </div>
+      <div class="np-quick">
+        <textarea id="taQuick" placeholder="随手记一条错题思路或考点总结..."></textarea>
+        <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:6px;">
+          <button class="btn" id="btnQuickQuote">摘录选中文字</button>
+          <button class="btn active" id="btnQuickSave">保存笔记</button>
+        </div>
+      </div>
+      <div class="notes-list" id="notesList"></div>
+    </aside>
+  </div>
+</div>
+
+<!-- Highlight Popup -->
+<div class="hl-menu" id="hlMenu">
+  <button data-act="hl" data-col="#FEF08A">🟨 选中文字标荧光黄</button>
+  <button data-act="hl" data-col="#BBF7D0">🟩 选中文字标薄荷绿</button>
+  <button data-act="hl" data-col="#FBCFE8">🩷 选中文字标淡粉红</button>
+  <button data-act="quote">📝 摘录选中文字到笔记</button>
+  <button data-act="clear">🧹 清除当前文字高亮</button>
+</div>
+
+<!-- Note Editor Modal -->
+<div class="modal-bg" id="editorBg">
+  <div class="modal">
+    <h4 id="edTitleHdr">编辑盟刷笔记</h4>
+    <label>科目</label>
+    <select id="edSubj">
+      <option>行测</option><option>申论</option><option>职测</option><option>综应</option>
+      <option>教资</option><option>考研</option><option>通用</option>
+    </select>
+    <label>标题</label>
+    <input id="edTitle" placeholder="例如：资料分析-基期比重易错题" />
+    <label>题干摘录（可选）</label>
+    <textarea id="edQuote" rows="2" style="background:#FEF9C3"></textarea>
+    <label>笔记与复盘</label>
+    <textarea id="edBody" rows="4"></textarea>
+    <img id="edPreviewImg" style="display:none;width:100%;max-height:180px;object-fit:contain;margin-top:8px;border-radius:8px;border:1px solid #E2E8F0;" />
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+      <button class="btn" id="edCancel">取消</button>
+      <button class="btn active" id="edSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<button id="floatRestore">盟刷工具栏</button>
+<div id="toast"></div>
+
+<script>
+(function () {
+  const SUBJECTS = ['全部', '行测', '申论', '职测', '综应', '教资', '考研', '通用'];
+  const NOTES_KEY = 'mengshua_online_pwa_notes_v1';
+
+  const state = {
+    fullHandwrite: false,
+    tool: 'pen',
+    color: '#DC2626',
+    widthLevel: 1,
+    paletteOpen: false,
+    notesOpen: window.innerWidth >= 900,
+    selectedSubject: '全部',
+    searchText: '',
+    editingId: null,
+    editingImg: '',
+    strokes: [],
+    undoStack: [],
+    redoStack: [],
+    notes: loadNotes()
+  };
+
+  function loadNotes() {
+    try { return JSON.parse(localStorage.getItem(NOTES_KEY) || '[]'); } catch (_) { return []; }
+  }
+  function saveNotes() {
+    try { localStorage.setItem(NOTES_KEY, JSON.stringify(state.notes)); } catch (_) {
+      toast('本地存储接近上限，建议先导出 PDF/图片后清理旧截图笔记');
+    }
+  }
+  function fmtTime(ts) {
+    const d = new Date(ts), p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+  function toast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.style.opacity = '1';
+    clearTimeout(t._tm); t._tm = setTimeout(() => t.style.opacity = '0', 2200);
+  }
+  function esc(s) {
+    return String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+  }
+
+  // -------------------- Canvas Engine (Scroll-Synced + Apple Pencil Parallel) --------------------
+  const stageCol = document.getElementById('stageCol');
+  const studyScroll = document.getElementById('studyScroll');
+  const canvas = document.getElementById('drawCanvas');
+  const ctx = canvas.getContext('2d');
+  let activeStroke = null;
+  let erasedInGesture = false;
+
+  function resizeCanvas() {
+    const r = stageCol.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.floor(r.width * dpr));
+    canvas.height = Math.max(1, Math.floor(r.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    redraw();
+  }
+  function strokeW() {
+    if (state.tool === 'highlighter') return [14, 22, 30][state.widthLevel];
+    if (state.tool === 'eraser') return 24;
+    return [2.2, 3.6, 5.8][state.widthLevel];
+  }
+  function cloneStrokes(arr) { return arr.map(s => ({ ...s, pts: s.pts.map(p => ({ x: p.x, y: p.y })) })); }
+  function pushUndo() { state.undoStack.push(cloneStrokes(state.strokes)); if (state.undoStack.length > 40) state.undoStack.shift(); }
+
+  function redraw() {
+    const r = stageCol.getBoundingClientRect();
+    ctx.clearRect(0, 0, r.width, r.height);
+    if (!state.strokes.length) return;
+    ctx.save();
+    ctx.translate(-studyScroll.scrollLeft, -studyScroll.scrollTop);
+    for (const s of state.strokes) {
+      if (!s.pts.length) continue;
+      ctx.beginPath();
+      ctx.strokeStyle = s.color;
+      ctx.globalAlpha = s.hl ? 0.36 : 1.0;
+      ctx.lineWidth = s.w;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = s.hl ? 'square' : 'round';
+      ctx.moveTo(s.pts[0].x, s.pts[0].y);
+      if (s.pts.length === 1) ctx.lineTo(s.pts[0].x + 0.5, s.pts[0].y + 0.5);
+      else {
+        for (let i = 1; i < s.pts.length; i++) {
+          const p0 = s.pts[i-1], p1 = s.pts[i];
+          ctx.quadraticCurveTo(p0.x, p0.y, (p0.x+p1.x)/2, (p0.y+p1.y)/2);
+        }
+        const last = s.pts[s.pts.length-1];
+        ctx.lineTo(last.x, last.y);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1.0;
+  }
+
+  function eraseAt(dx, dy) {
+    for (let i = state.strokes.length - 1; i >= 0; i--) {
+      const s = state.strokes[i];
+      if (s.pts.some(p => Math.hypot(p.x - dx, p.y - dy) <= 22 + s.w * 0.5)) {
+        if (!erasedInGesture) { pushUndo(); state.redoStack = []; erasedInGesture = true; }
+        state.strokes.splice(i, 1);
+        redraw();
+        return;
+      }
+    }
+  }
+
+  function toDocCoord(e) {
+    const r = stageCol.getBoundingClientRect();
+    return {
+      x: (e.clientX - r.left) + studyScroll.scrollLeft,
+      y: (e.clientY - r.top) + studyScroll.scrollTop
+    };
+  }
+
+  function shouldDrawEvent(e) {
+    if (!stageCol.contains(e.target)) return false;
+    if (e.target.closest('.stage-tabs, button, input, a')) return false;
+    if (e.pointerType === 'pen') return true;
+    return state.fullHandwrite && e.isPrimary;
+  }
+
+  stageCol.addEventListener('pointerdown', e => {
+    if (!shouldDrawEvent(e)) return;
+    e.preventDefault(); e.stopPropagation();
+    const { x, y } = toDocCoord(e);
+    if (state.tool === 'eraser') {
+      erasedInGesture = false;
+      eraseAt(x, y);
+      activeStroke = { erasing: true };
+    } else {
+      pushUndo(); state.redoStack = [];
+      const s = { pts: [{ x, y }], color: state.color, w: strokeW(), hl: state.tool === 'highlighter' };
+      state.strokes.push(s);
+      activeStroke = s;
+      redraw();
+    }
+  }, { capture: true, passive: false });
+
+  window.addEventListener('pointermove', e => {
+    if (!activeStroke) return;
+    if (!state.fullHandwrite && e.pointerType !== 'pen') return;
+    e.preventDefault();
+    const { x, y } = toDocCoord(e);
+    if (activeStroke.erasing) eraseAt(x, y);
+    else {
+      const last = activeStroke.pts[activeStroke.pts.length - 1];
+      if (!last || Math.hypot(x - last.x, y - last.y) >= 1.8) {
+        activeStroke.pts.push({ x, y });
+        redraw();
+      }
+    }
+  }, { capture: true, passive: false });
+
+  const stopDraw = () => { activeStroke = null; erasedInGesture = false; };
+  window.addEventListener('pointerup', stopDraw, true);
+  window.addEventListener('pointercancel', stopDraw, true);
+  studyScroll.addEventListener('scroll', redraw, { passive: true });
+  window.addEventListener('resize', resizeCanvas);
+
+  // -------------------- Toolbar & Mode Controls --------------------
+  function syncToolUI() {
+    document.getElementById('btnPen').className = 'btn' + (state.tool === 'pen' ? ' draw' : '');
+    document.getElementById('btnHl').className = 'btn' + (state.tool === 'highlighter' ? ' draw' : '');
+    document.getElementById('btnEraser').className = 'btn' + (state.tool === 'eraser' ? ' draw' : '');
+    const bm = document.getElementById('btnMode');
+    if (state.fullHandwrite) {
+      bm.textContent = '✍️完全手写'; bm.className = 'btn draw';
+      canvas.classList.add('full-handwrite');
+      document.getElementById('modeBadge').style.display = 'block';
+    } else {
+      bm.textContent = '🖐滑屏+笔写'; bm.className = 'btn active';
+      canvas.classList.remove('full-handwrite');
+      document.getElementById('modeBadge').style.display = 'none';
+    }
+  }
+
+  document.getElementById('btnMode').onclick = () => {
+    state.fullHandwrite = !state.fullHandwrite;
+    syncToolUI();
+    toast(state.fullHandwrite ? '已切至【完全手写】：单指/鼠标直接画' : '已切至【滑屏+笔写】：手指滑屏、Apple Pencil直画');
+  };
+  document.getElementById('btnPen').onclick = () => { state.tool = 'pen'; syncToolUI(); };
+  document.getElementById('btnHl').onclick = () => {
+    state.tool = 'highlighter';
+    if (state.color === '#0F172A') state.color = '#EAB308';
+    syncToolUI();
+  };
+  document.getElementById('btnEraser').onclick = () => { state.tool = 'eraser'; syncToolUI(); };
+  document.getElementById('btnUndo').onclick = () => {
+    if (!state.undoStack.length) { toast('没有可撤销的笔迹'); return; }
+    state.redoStack.push(cloneStrokes(state.strokes));
+    state.strokes = state.undoStack.pop();
+    redraw();
+  };
+  document.getElementById('btnRedo').onclick = () => {
+    if (!state.redoStack.length) { toast('没有可重做的笔迹'); return; }
+    state.undoStack.push(cloneStrokes(state.strokes));
+    state.strokes = state.redoStack.pop();
+    redraw();
+  };
+  document.getElementById('btnClear').onclick = () => {
+    if (!state.strokes.length) { toast('当前没有手写笔迹'); return; }
+    pushUndo(); state.redoStack = []; state.strokes = []; redraw(); toast('已清屏（可点撤销恢复）');
+  };
+  document.getElementById('btnPalette').onclick = () => {
+    state.paletteOpen = !state.paletteOpen;
+    document.getElementById('paletteRow').classList.toggle('open', state.paletteOpen);
+  };
+  document.getElementById('btnPaletteClose').onclick = () => {
+    state.paletteOpen = false; document.getElementById('paletteRow').classList.remove('open');
+  };
+  document.querySelectorAll('.color-dot').forEach(dot => {
+    dot.onclick = () => {
+      state.color = dot.dataset.c;
+      if (state.tool === 'eraser') { state.tool = 'pen'; syncToolUI(); }
+      document.querySelectorAll('.color-dot').forEach(d => d.classList.toggle('active', d === dot));
+    };
+  });
+  document.getElementById('btnWidth').onclick = e => {
+    state.widthLevel = (state.widthLevel + 1) % 3;
+    e.target.textContent = ['线宽:细', '线宽:中', '线宽:粗'][state.widthLevel];
+  };
+  document.getElementById('btnHide').onclick = () => {
+    document.getElementById('topbar').style.display = 'none';
+    document.getElementById('floatRestore').style.display = 'block';
+    setTimeout(resizeCanvas, 50);
+  };
+  document.getElementById('floatRestore').onclick = () => {
+    document.getElementById('topbar').style.display = 'block';
+    document.getElementById('floatRestore').style.display = 'none';
+    setTimeout(resizeCanvas, 50);
+  };
+
+  // Stage mode tabs
+  document.getElementById('tabImageMode').onclick = () => {
+    document.getElementById('paneImage').style.display = 'block';
+    document.getElementById('paneText').style.display = 'none';
+    document.getElementById('tabImageMode').classList.add('active');
+    document.getElementById('tabTextMode').classList.remove('active');
+  };
+  document.getElementById('tabTextMode').onclick = () => {
+    document.getElementById('paneImage').style.display = 'none';
+    document.getElementById('paneText').style.display = 'block';
+    document.getElementById('tabTextMode').classList.add('active');
+    document.getElementById('tabImageMode').classList.remove('active');
+  };
+  document.getElementById('btnClearText').onclick = () => { document.getElementById('textPracticeBox').innerHTML = ''; };
+
+  // -------------------- Image Upload & Ctrl+V Paste + Annotated Snapshot --------------------
+  const fileInp = document.getElementById('imgFileInput');
+  const dropZone = document.getElementById('dropZone');
+  const qImgWrap = document.getElementById('questionImgWrap');
+  const qImg = document.getElementById('questionImg');
+
+  function setQuestionImage(dataUrl) {
+    qImg.src = dataUrl;
+    qImgWrap.style.display = 'block';
+    dropZone.style.display = 'none';
+    document.getElementById('tabImageMode').click();
+    toast('题图已载入！可以直接手写勾画并点“📸存题图”入笔记');
+  }
+
+  function readBlobAsDataUrl(file) {
+    if (!file || !file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = () => setQuestionImage(reader.result);
+    reader.readAsDataURL(file);
+  }
+
+  dropZone.onclick = () => fileInp.click();
+  document.getElementById('btnReplaceImg').onclick = () => fileInp.click();
+  document.getElementById('btnRemoveImg').onclick = () => {
+    qImg.src = ''; qImgWrap.style.display = 'none'; dropZone.style.display = 'block';
+  };
+  fileInp.onchange = () => { if (fileInp.files[0]) readBlobAsDataUrl(fileInp.files[0]); fileInp.value = ''; };
+  window.addEventListener('paste', e => {
+    const items = e.clipboardData?.items || [];
+    for (const it of items) {
+      if (it.type.startsWith('image/')) { readBlobAsDataUrl(it.getAsFile()); break; }
+    }
+  });
+
+  // Composite current Question Image + Handwritten Canvas strokes into a crisp PNG and attach to Note!
+  document.getElementById('btnCapture').onclick = () => {
+    const out = document.createElement('canvas');
+    const c = out.getContext('2d');
+    const hasImg = qImgWrap.style.display !== 'none' && qImg.naturalWidth > 0;
+    if (hasImg) {
+      const imgRect = qImg.getBoundingClientRect();
+      const stageRect = stageCol.getBoundingClientRect();
+      const scaleX = qImg.naturalWidth / Math.max(1, imgRect.width);
+      const scaleY = qImg.naturalHeight / Math.max(1, imgRect.height);
+      const maxW = 1280;
+      const ratio = Math.min(1, maxW / qImg.naturalWidth);
+      out.width = Math.round(qImg.naturalWidth * ratio);
+      out.height = Math.round(qImg.naturalHeight * ratio);
+      c.drawImage(qImg, 0, 0, out.width, out.height);
+      // Map handwritten strokes cleanly onto image coordinates
+      const offX = (imgRect.left - stageRect.left) + studyScroll.scrollLeft;
+      const offY = (imgRect.top - stageRect.top) + studyScroll.scrollTop;
+      for (const s of state.strokes) {
+        if (!s.pts.length) continue;
+        c.beginPath();
+        c.strokeStyle = s.color;
+        c.globalAlpha = s.hl ? 0.36 : 1.0;
+        c.lineWidth = s.w * scaleX * ratio;
+        c.lineJoin = 'round';
+        c.lineCap = s.hl ? 'square' : 'round';
+        c.moveTo((s.pts[0].x - offX) * scaleX * ratio, (s.pts[0].y - offY) * scaleY * ratio);
+        for (let i = 1; i < s.pts.length; i++) {
+          c.lineTo((s.pts[i].x - offX) * scaleX * ratio, (s.pts[i].y - offY) * scaleY * ratio);
+        }
+        c.stroke();
+      }
+      c.globalAlpha = 1.0;
+      const snapDataUrl = out.toDataURL('image/jpeg', 0.86);
+      setNotesOpen(true);
+      openEditor({
+        id: null,
+        subject: state.selectedSubject === '全部' ? '行测' : state.selectedSubject,
+        title: '粉笔错题手写记录',
+        quote: '',
+        body: '',
+        img: snapDataUrl
+      });
+      toast('已合成“原题 + 手写笔迹”图片，请填写要点后保存');
+    } else if (state.strokes.length) {
+      const r = stageCol.getBoundingClientRect();
+      out.width = Math.round(r.width); out.height = Math.round(r.height);
+      c.fillStyle = '#FFFFFF'; c.fillRect(0, 0, out.width, out.height);
+      c.drawImage(canvas, 0, 0, out.width, out.height);
+      setNotesOpen(true);
+      openEditor({
+        id: null,
+        subject: state.selectedSubject === '全部' ? '行测' : state.selectedSubject,
+        title: '手写演算草稿',
+        quote: '',
+        body: '',
+        img: out.toDataURL('image/png')
+      });
+      toast('已截取当前手写演算图');
+    } else {
+      toast('请先粘贴/导入题目截图或进行手写勾画');
+    }
+  };
+
+  // -------------------- Text Highlighter --------------------
+  const hlBtn = document.getElementById('btnHighlight');
+  const hlMenu = document.getElementById('hlMenu');
+  function getSelText() { const s = window.getSelection(); return s ? String(s.toString()).trim() : ''; }
+  hlBtn.onclick = e => {
+    e.stopPropagation();
+    const r = hlBtn.getBoundingClientRect();
+    hlMenu.style.left = Math.min(r.left, window.innerWidth - 195) + 'px';
+    hlMenu.style.display = hlMenu.style.display === 'block' ? 'none' : 'block';
+  };
+  document.addEventListener('click', e => { if (!hlMenu.contains(e.target) && e.target !== hlBtn) hlMenu.style.display = 'none'; });
+  hlMenu.querySelectorAll('button').forEach(b => {
+    b.onclick = () => {
+      hlMenu.style.display = 'none';
+      const act = b.dataset.act;
+      if (act === 'hl') {
+        const sel = window.getSelection();
+        if (!sel || !sel.rangeCount || sel.isCollapsed) { toast('请先拖选题目中的文字'); return; }
+        const mark = document.createElement('mark');
+        mark.setAttribute('data-ms-hl', '1');
+        mark.style.backgroundColor = b.dataset.col;
+        const range = sel.getRangeAt(0);
+        try { range.surroundContents(mark); } catch (_) { mark.appendChild(range.extractContents()); range.insertNode(mark); }
+        sel.removeAllRanges();
+        toast('已高亮标出选中文字');
+      } else if (act === 'clear') {
+        const ms = document.querySelectorAll('mark[data-ms-hl="1"]');
+        ms.forEach(m => { const p = m.parentNode; if (!p) return; while (m.firstChild) p.insertBefore(m.firstChild, m); p.removeChild(m); });
+        toast(`已清除 ${ms.length} 处文字高亮`);
+      } else if (act === 'quote') {
+        const txt = getSelText();
+        if (!txt) { toast('请先选中文字'); return; }
+        setNotesOpen(true);
+        openEditor({ id: null, subject: state.selectedSubject === '全部' ? '行测' : state.selectedSubject, title: txt.slice(0, 18), quote: txt, body: '', img: '' });
+      }
+    };
+  });
+
+  // -------------------- Notes CRUD & PNG / PDF / MD Export --------------------
+  function setNotesOpen(open) {
+    state.notesOpen = open;
+    document.getElementById('notesPanel').classList.toggle('open', open);
+    document.getElementById('btnNotes').classList.toggle('active', open);
+    setTimeout(resizeCanvas, 50);
+    if (open) renderNotes();
+  }
+  document.getElementById('btnNotes').onclick = () => setNotesOpen(!state.notesOpen);
+  document.getElementById('btnCloseNotes').onclick = () => setNotesOpen(false);
+
+  function renderChips() {
+    const box = document.getElementById('subjectChips');
+    box.innerHTML = SUBJECTS.map(s => `<button class="btn ${state.selectedSubject===s?'active':''}" data-s="${s}" style="height:26px;font-size:11.5px;">${s}</button>`).join('');
+    box.querySelectorAll('button').forEach(b => b.onclick = () => { state.selectedSubject = b.dataset.s; renderChips(); renderNotes(); });
+  }
+  function filteredNotes() {
+    const kw = state.searchText.trim().toLowerCase();
+    return state.notes.filter(n => (state.selectedSubject === '全部' || n.subject === state.selectedSubject) &&
+      (!kw || (n.title + n.quote + n.body).toLowerCase().includes(kw))
+    ).sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  function renderNotes() {
+    const list = filteredNotes();
+    const box = document.getElementById('notesList');
+    if (!list.length) {
+      box.innerHTML = '<div style="text-align:center;color:#94A3B8;padding:28px 12px;font-size:13px;">还没有笔记<br/>粘贴题图点“📸存题图”或直接输入保存</div>';
+      return;
+    }
+    box.innerHTML = list.map(n => `
+      <div class="note-card" data-id="${n.id}">
+        <div class="note-top">
+          <span class="tag">${esc(n.subject)}</span>
+          <span class="note-title">${esc(n.title || '未命名错题笔记')}</span>
+          <span class="note-time">${fmtTime(n.updatedAt).slice(5)}</span>
+        </div>
+        ${n.quote ? `<div class="note-quote">摘录：${esc(n.quote)}</div>` : ''}
+        ${n.body ? `<div class="note-body">${esc(n.body)}</div>` : ''}
+        ${n.img ? `<img class="note-img" src="${n.img}" alt="题图" />` : ''}
+        <div class="note-ops">
+          <button data-op="edit">编辑</button>
+          <button data-op="png">导出图</button>
+          <button data-op="pdf">导出PDF</button>
+          <button data-op="copy">复制</button>
+          <button data-op="del" class="del">删除</button>
+        </div>
+      </div>`).join('');
+
+    box.querySelectorAll('.note-card').forEach(card => {
+      const note = state.notes.find(x => x.id === card.dataset.id);
+      if (!note) return;
+      card.querySelector('[data-op="edit"]').onclick = () => openEditor(note);
+      card.querySelector('[data-op="png"]').onclick = () => exportPNG([note], `盟刷_${note.subject}`);
+      card.querySelector('[data-op="pdf"]').onclick = () => exportPDF([note]);
+      card.querySelector('[data-op="copy"]').onclick = () => {
+        navigator.clipboard?.writeText(`【${note.subject}】${note.title}\n${note.quote ? '题干：'+note.quote+'\n' : ''}${note.body}`).then(() => toast('已复制'));
+      };
+      card.querySelector('[data-op="del"]').onclick = () => {
+        if (!confirm(`确定删除「${note.title || '未命名笔记'}」吗？`)) return;
+        state.notes = state.notes.filter(x => x.id !== note.id); saveNotes(); renderNotes();
+      };
+    });
+  }
+
+  document.getElementById('inpSearch').oninput = e => { state.searchText = e.target.value; renderNotes(); };
+  document.getElementById('btnQuickQuote').onclick = () => {
+    const sel = getSelText(); if (!sel) { toast('请先选中左侧文字'); return; }
+    const ta = document.getElementById('taQuick');
+    ta.value = ta.value ? `${ta.value}\n【摘录】${sel}` : `【摘录】${sel}\n`;
+  };
+  document.getElementById('btnQuickSave').onclick = () => {
+    const ta = document.getElementById('taQuick'), txt = ta.value.trim();
+    if (!txt) { toast('请先输入笔记内容'); return; }
+    state.notes.unshift({
+      id: 'n_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      subject: state.selectedSubject === '全部' ? '行测' : state.selectedSubject,
+      title: txt.split('\n')[0].slice(0, 20), quote: '', body: txt, img: '', updatedAt: Date.now()
+    });
+    saveNotes(); ta.value = ''; renderNotes(); toast('笔记已保存');
+  };
+
+  function openEditor(n) {
+    state.editingId = n.id || null;
+    state.editingImg = n.img || '';
+    document.getElementById('edTitleHdr').textContent = n.id ? '编辑盟刷笔记' : '新建盟刷笔记';
+    document.getElementById('edSubj').value = n.subject || '行测';
+    document.getElementById('edTitle').value = n.title || '';
+    document.getElementById('edQuote').value = n.quote || '';
+    document.getElementById('edBody').value = n.body || '';
+    const prev = document.getElementById('edPreviewImg');
+    if (state.editingImg) { prev.src = state.editingImg; prev.style.display = 'block'; }
+    else { prev.style.display = 'none'; }
+    document.getElementById('editorBg').classList.add('open');
+  }
+  document.getElementById('btnNewNote').onclick = () => openEditor({ id: null, subject: state.selectedSubject === '全部' ? '行测' : state.selectedSubject, title: '', quote: '', body: '', img: '' });
+  document.getElementById('edCancel').onclick = () => document.getElementById('editorBg').classList.remove('open');
+  document.getElementById('edSave').onclick = () => {
+    const subject = document.getElementById('edSubj').value;
+    const body = document.getElementById('edBody').value.trim();
+    const quote = document.getElementById('edQuote').value.trim();
+    const title = document.getElementById('edTitle').value.trim() || (body || quote).split('\n')[0].slice(0, 20) || '错题笔记';
+    if (state.editingId) {
+      const i = state.notes.findIndex(x => x.id === state.editingId);
+      if (i >= 0) state.notes[i] = { ...state.notes[i], subject, title, quote, body, img: state.editingImg, updatedAt: Date.now() };
+    } else {
+      state.notes.unshift({ id: 'n_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), subject, title, quote, body, img: state.editingImg, updatedAt: Date.now() });
+    }
+    saveNotes();
+    document.getElementById('editorBg').classList.remove('open');
+    renderNotes();
+    toast('笔记已保存');
+  };
+
+  function wrapLines(c, txt, maxW) {
+    const out = [];
+    for (const para of String(txt || '').split('\n')) {
+      if (!para) { out.push(''); continue; }
+      let line = '';
+      for (const ch of para) {
+        if (c.measureText(line + ch).width > maxW && line) { out.push(line); line = ch; } else line += ch;
+      }
+      if (line) out.push(line);
+    }
+    return out;
+  }
+
+  async function loadImageObj(src) {
+    return new Promise(res => {
+      if (!src) return res(null);
+      const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src;
+    });
+  }
+
+  async function exportPNG(list, prefix = '盟刷笔记') {
+    if (!list.length) { toast('没有可导出的笔记'); return; }
+    const W = 1080, pad = 36, cardW = W - pad * 2, innerW = cardW - 56;
+    const tmp = document.createElement('canvas').getContext('2d');
+    const items = [];
+    let totalH = pad + 150 + 24;
+
+    for (let i = 0; i < list.length; i++) {
+      const n = list[i];
+      tmp.font = 'bold 30px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+      const tLines = wrapLines(tmp, `[${n.subject}] ${i+1}. ${n.title || '未命名笔记'}`, innerW);
+      tmp.font = '24px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+      const qLines = n.quote ? wrapLines(tmp, '题干摘录：' + n.quote, innerW - 24) : [];
+      tmp.font = '26px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+      const bLines = n.body ? wrapLines(tmp, n.body, innerW) : [];
+      const imObj = await loadImageObj(n.img);
+      let drawW = 0, drawH = 0;
+      if (imObj) {
+        const sc = Math.min(innerW / imObj.width, 720 / imObj.height);
+        drawW = Math.round(imObj.width * sc); drawH = Math.round(imObj.height * sc);
+      }
+      let ch = 56 + tLines.length * 40 + 30;
+      if (qLines.length) ch += qLines.length * 34 + 34;
+      if (bLines.length) ch += bLines.length * 38 + 20;
+      if (drawH) ch += drawH + 22;
+      if (totalH + ch + 80 > 12500 && items.length) break;
+      items.push({ n, tLines, qLines, bLines, imObj, drawW, drawH, ch });
+      totalH += ch + 20;
+    }
+    totalH += 68;
+
+    const out = document.createElement('canvas');
+    out.width = W; out.height = totalH;
+    const c = out.getContext('2d');
+    c.fillStyle = '#F1F5F9'; c.fillRect(0, 0, W, totalH);
+    c.fillStyle = '#1E3A8A'; c.beginPath(); c.roundRect(pad, pad, cardW, 150, 20); c.fill();
+    c.fillStyle = '#FFFFFF'; c.font = 'bold 40px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+    c.fillText('盟刷学习与错题笔记（痞帅 · 高盟）', pad + 28, pad + 72);
+    c.fillStyle = '#DBEAFE'; c.font = '23px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+    c.fillText(`导出时间：${fmtTime(Date.now())}   |   共 ${items.length} 条`, pad + 28, pad + 116);
+
+    let y = pad + 150 + 24;
+    for (const it of items) {
+      c.fillStyle = '#FFFFFF'; c.beginPath(); c.roundRect(pad, y, cardW, it.ch, 18); c.fill();
+      c.strokeStyle = '#E2E8F0'; c.lineWidth = 2; c.stroke();
+      let cy = y + 48, x = pad + 28;
+      c.fillStyle = '#0F172A'; c.font = 'bold 30px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+      for (const l of it.tLines) { c.fillText(l, x, cy); cy += 40; }
+      c.fillStyle = '#64748B'; c.font = '20px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+      c.fillText(`更新时间：${fmtTime(it.n.updatedAt)}`, x, cy - 6); cy += 26;
+      if (it.qLines.length) {
+        const qH = it.qLines.length * 34 + 22;
+        c.fillStyle = '#FEF9C3'; c.beginPath(); c.roundRect(x, cy - 22, innerW, qH, 10); c.fill();
+        c.fillStyle = '#713F12'; c.font = '24px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+        let qy = cy + 8; for (const l of it.qLines) { c.fillText(l, x + 12, qy); qy += 34; }
+        cy += qH + 14;
+      }
+      if (it.bLines.length) {
+        c.fillStyle = '#1E293B'; c.font = '26px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+        for (const l of it.bLines) { c.fillText(l, x, cy); cy += 38; }
+      }
+      if (it.imObj) {
+        c.drawImage(it.imObj, x, cy - 10, it.drawW, it.drawH);
+      }
+      y += it.ch + 20;
+    }
+    c.fillStyle = '#94A3B8'; c.font = '22px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+    c.textAlign = 'center'; c.fillText('由「盟刷 · 痞帅高盟」在线版生成', W / 2, totalH - 24);
+
+    const a = document.createElement('a');
+    a.download = `${prefix}_${Date.now()}.png`;
+    a.href = out.toDataURL('image/png');
+    a.click();
+    toast('已导出高清长图 PNG');
+  }
+
+  function exportPDF(list) {
+    if (!list.length) { toast('没有可导出的笔记'); return; }
+    const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>盟刷笔记PDF</title>
+      <style>
+        @page { size: A4; margin: 15mm; }
+        body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #0F172A; line-height: 1.6; }
+        .banner { background: #1E3A8A; color: #fff; padding: 16px 20px; border-radius: 10px; margin-bottom: 18px; }
+        .banner h1 { margin: 0 0 6px; font-size: 20px; } .banner p { margin: 0; font-size: 12px; opacity: 0.9; }
+        .card { border-bottom: 1px solid #E2E8F0; padding: 12px 0; page-break-inside: avoid; }
+        .tag { display: inline-block; background: #DBEAFE; color: #1E3A8A; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; margin-right: 6px; }
+        .title { font-size: 15px; font-weight: 700; } .meta { font-size: 11px; color: #64748B; margin: 4px 0 8px; }
+        .quote { background: #FEF9C3; color: #713F12; padding: 8px 10px; border-radius: 6px; font-size: 12.5px; margin-bottom: 8px; white-space: pre-wrap; }
+        .body { font-size: 13px; white-space: pre-wrap; }
+        img { max-width: 100%; max-height: 360px; border-radius: 8px; margin-top: 8px; border: 1px solid #CBD5E1; }
+      </style></head><body>
+      <div class="banner"><h1>盟刷学习与错题笔记（痞帅 · 高盟）</h1><p>导出时间：${fmtTime(Date.now())} ｜ 共 ${list.length} 条</p></div>
+      ${list.map((n, i) => `
+        <div class="card">
+          <div><span class="tag">${esc(n.subject)}</span><span class="title">${i+1}. ${esc(n.title || '未命名笔记')}</span></div>
+          <div class="meta">更新时间：${fmtTime(n.updatedAt)}</div>
+          ${n.quote ? `<div class="quote">题干摘录：${esc(n.quote)}</div>` : ''}
+          ${n.body ? `<div class="body">${esc(n.body)}</div>` : ''}
+          ${n.img ? `<img src="${n.img}" />` : ''}
+        </div>`).join('')}
+      <script>window.onload = () => setTimeout(() => window.print(), 250);<\/script></body></html>`;
+    const w = window.open('', '_blank');
+    if (w) { w.document.open(); w.document.write(html); w.document.close(); }
+    else toast('请允许浏览器弹出打印窗口以另存为 PDF');
+  }
+
+  function exportMD(list) {
+    if (!list.length) { toast('没有可导出的笔记'); return; }
+    let md = `# 盟刷学习与错题笔记（痞帅 · 高盟）\n\n导出时间：${fmtTime(Date.now())}\n\n---\n\n`;
+    list.forEach((n, i) => {
+      md += `## ${i+1}. [${n.subject}] ${n.title || '未命名笔记'}\n- 更新时间：${fmtTime(n.updatedAt)}\n`;
+      if (n.quote) md += `\n> **题干摘录**：${n.quote}\n`;
+      if (n.body) md += `\n${n.body}\n`;
+      md += '\n---\n\n';
+    });
+    const a = document.createElement('a');
+    a.download = `盟刷笔记_${Date.now()}.md`;
+    a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown;charset=utf-8' }));
+    a.click();
+    toast('已导出 Markdown');
+  }
+
+  document.getElementById('btnExpPng').onclick = () => exportPNG(filteredNotes());
+  document.getElementById('btnExpPdf').onclick = () => exportPDF(filteredNotes());
+  document.getElementById('btnExpMd').onclick = () => exportMD(filteredNotes());
+
+  renderChips();
+  syncToolUI();
+  setNotesOpen(state.notesOpen);
+  resizeCanvas();
+})();
+</script>
+</body>
+</html>

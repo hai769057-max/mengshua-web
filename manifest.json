@@ -1,0 +1,17 @@
+{
+  "name": "盟刷 · 痞帅高盟",
+  "short_name": "盟刷",
+  "description": "面向粉笔刷题的在线手写勾画、划词高亮与错题笔记工作台（支持iPad/iPhone/安卓/电脑）",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#F8FAFC",
+  "theme_color": "#1E3A8A",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
