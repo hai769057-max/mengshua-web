@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         盟刷 - 粉笔刷题手写与笔记增强（痞帅·高盟）
 // @namespace    https://github.com/hai769057-max/mengshua
-// @version      1.4.0
-// @description  在粉笔官网网页直接叠加「盟刷」工具栏（v1.4.0 极简稳定版）：顶栏痞帅·高盟水印、零干扰原生答题模式、双层低延迟勾画模式、右侧拇指一键秒切悬浮钮（答题↔勾画+上下翻页+橡皮/清屏）、划词高亮、错题笔记及PNG/PDF/MD导出
+// @version      1.5.0
+// @description  在粉笔官网网页直接叠加「盟刷」工具栏（v1.5.0 AI框选讲题版）：顶栏痞帅·高盟水印、零干扰原生答题模式、双层低延迟勾画模式、右侧拇指一键秒切悬浮钮、截屏式框选AI讲题（支持DeepSeek/豆包一键跳转及页内流式API直出+一键存笔记）、划词高亮、错题笔记及PNG/PDF/MD导出
 // @author       高盟
 // @match        https://*.fenbi.com/*
 // @match        http://*.fenbi.com/*
@@ -117,6 +117,7 @@
     .ms-btn.brand { background: #DBEAFE; border-color: #3B82F6; color: #1E3A8A; font-weight: 700; }
     .ms-btn.active { background: #DBEAFE; border-color: #3B82F6; color: #1E3A8A; font-weight: 700; }
     .ms-btn.draw { background: #FEF3C7; border-color: #D97706; color: #92400E; font-weight: 700; }
+    .ms-btn.ai { background: #EEF2FF; border-color: #6366F1; color: #3730A3; font-weight: 700; }
     .ms-btn.danger { color: #DC2626; }
 
     #ms-palette {
@@ -159,7 +160,81 @@
     }
     .ms-dock-btn.mode-read { background: #DBEAFE; border-color: #3B82F6; color: #1E3A8A; }
     .ms-dock-btn.mode-draw { background: #FEF3C7; border-color: #D97706; color: #92400E; }
+    .ms-dock-btn.ai { background: #EEF2FF; border-color: #6366F1; color: #3730A3; }
     .ms-dock-btn.danger { color: #DC2626; }
+
+    /* v1.5.0 Snip Overlay & AI Tutor Panel */
+    #ms-snip-overlay {
+      position: fixed; inset: 0; z-index: 2147483644;
+      background: rgba(15, 23, 42, 0.28); cursor: crosshair;
+      display: none; touch-action: none; -webkit-user-select: none; user-select: none;
+    }
+    #ms-snip-overlay.active { display: block; }
+    #ms-snip-tip {
+      position: fixed; top: 58px; left: 50%; transform: translateX(-50%);
+      background: rgba(30, 41, 59, 0.94); color: #fff; padding: 8px 16px;
+      border-radius: 20px; font-size: 13px; font-weight: 600;
+      display: flex; align-items: center; gap: 10px; box-shadow: 0 6px 20px rgba(0,0,0,0.28);
+      pointer-events: auto;
+    }
+    #ms-snip-tip button {
+      background: #EF4444; color: #fff; border: none; border-radius: 12px;
+      padding: 3px 10px; font-size: 12px; cursor: pointer; font-weight: 700;
+    }
+    #ms-snip-box {
+      position: fixed; border: 2px dashed #4F46E5; background: rgba(99, 102, 241, 0.14);
+      box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.22); pointer-events: none; display: none;
+    }
+
+    #ms-ai-panel {
+      position: fixed; top: 48px; right: 0; bottom: 0; width: 400px; max-width: 100vw;
+      z-index: 2147483639; background: #F8FAFC; border-left: 1px solid #C7D2FE;
+      box-shadow: -4px 0 24px rgba(30, 41, 59, 0.16); display: none; flex-direction: column;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    #ms-ai-panel.open { display: flex; }
+    #ms-ai-panel * { box-sizing: border-box; }
+    .ms-ai-hdr {
+      display: flex; align-items: center; gap: 6px; padding: 10px;
+      background: linear-gradient(90deg, #EEF2FF, #FFFFFF); border-bottom: 1px solid #E2E8F0;
+    }
+    .ms-ai-hdr h3 { margin: 0; font-size: 15px; color: #312E81; flex: 1; }
+    #ms-ai-cfg {
+      display: none; padding: 10px; background: #FFFBEB; border-bottom: 1px solid #FDE68A; font-size: 12px;
+    }
+    #ms-ai-cfg.open { display: block; }
+    #ms-ai-cfg input, #ms-ai-cfg select {
+      width: 100%; padding: 6px 8px; margin: 4px 0 6px; border: 1px solid #CBD5E1;
+      border-radius: 6px; font-size: 12px; background: #fff;
+    }
+    .ms-ai-qbox {
+      padding: 8px 10px; background: #fff; border-bottom: 1px solid #E2E8F0;
+    }
+    .ms-ai-qbox textarea {
+      width: 100%; min-height: 74px; max-height: 150px; padding: 7px 9px;
+      border: 1px solid #CBD5E1; border-radius: 8px; font-size: 12.5px; line-height: 1.5;
+      color: #0F172A; font-family: inherit; resize: vertical;
+    }
+    .ms-ai-actions {
+      display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px;
+    }
+    #ms-ai-imgs { display: flex; gap: 6px; overflow-x: auto; margin-top: 6px; }
+    #ms-ai-imgs img { height: 54px; border-radius: 6px; border: 1px solid #CBD5E1; cursor: pointer; }
+    #ms-ai-out {
+      flex: 1; overflow-y: auto; padding: 12px; font-size: 13.5px; line-height: 1.68;
+      color: #1E293B; -webkit-overflow-scrolling: touch; white-space: pre-wrap; word-break: break-word;
+    }
+    .ms-ai-msg {
+      background: #fff; border: 1px solid #E2E8F0; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px;
+    }
+    .ms-ai-msg.user { background: #EEF2FF; border-color: #C7D2FE; color: #1E1B4B; font-weight: 600; }
+    .ms-ai-foot {
+      display: flex; gap: 6px; padding: 8px 10px; background: #fff; border-top: 1px solid #E2E8F0;
+    }
+    .ms-ai-foot input {
+      flex: 1; padding: 7px 10px; border: 1px solid #CBD5E1; border-radius: 16px;
+      font-size: 12.5px; outline: none; background: #F8FAFC;
+    }
 
     #ms-mode-badge {
       position: fixed; left: 12px; bottom: 14px; z-index: 2147483635;
@@ -273,6 +348,7 @@
       <button class="ms-btn danger" id="ms-clear">清屏</button>
       <button class="ms-btn" id="ms-pal-btn">🎨调色</button>
       <button class="ms-btn" id="ms-hl-btn">🖍划词</button>
+      <button class="ms-btn ai" id="ms-ai-btn">🤖框选AI</button>
       <button class="ms-btn" id="ms-notes-btn">📝笔记</button>
       <button class="ms-btn" id="ms-hide-btn">沉浸</button>
     </div>
@@ -309,6 +385,7 @@
   quickDock.id = 'ms-quick-dock';
   quickDock.innerHTML = `
     <button class="ms-dock-btn mode-read" id="ms-dock-mode" title="切换答题/勾画">✏️画</button>
+    <button class="ms-dock-btn ai" id="ms-dock-ai" title="框选题目AI讲解">AI</button>
     <button class="ms-dock-btn" id="ms-dock-up" title="向上翻页">↑</button>
     <button class="ms-dock-btn" id="ms-dock-down" title="向下翻页">↓</button>
     <button class="ms-dock-btn" id="ms-dock-eraser" title="橡皮擦">橡</button>
@@ -1106,6 +1183,459 @@
   document.getElementById('ms-export-png').onclick = () => exportNotesPNG(filteredNotes(), '盟刷笔记');
   document.getElementById('ms-export-pdf').onclick = () => exportNotesPDF(filteredNotes());
   document.getElementById('ms-export-md').onclick = () => exportNotesMD(filteredNotes());
+
+  // -------------------- v1.5.0 Snip-Select AI Tutor (DeepSeek / Doubao) --------------------
+  const AI_CFG_KEY = 'mengshua_ai_cfg_v1';
+  const AI_PRESETS = {
+    deepseek: {
+      name: 'DeepSeek 官方',
+      url: 'https://api.deepseek.com/chat/completions',
+      model: 'deepseek-chat'
+    },
+    doubao: {
+      name: '豆包 (火山方舟)',
+      url: 'https://ark.cn-beijing.volces.com/api/v3/chat/completions',
+      model: 'doubao-1-5-pro-32k-250115'
+    },
+    custom: {
+      name: '自定义 OpenAI 兼容',
+      url: 'https://api.siliconflow.cn/v1/chat/completions',
+      model: 'deepseek-ai/DeepSeek-V3'
+    }
+  };
+
+  function loadAiCfg() {
+    try {
+      const c = JSON.parse(localStorage.getItem(AI_CFG_KEY) || '{}');
+      return {
+        provider: c.provider || 'deepseek',
+        url: c.url || AI_PRESETS.deepseek.url,
+        model: c.model || AI_PRESETS.deepseek.model,
+        apiKey: c.apiKey || ''
+      };
+    } catch (_) {
+      return { provider: 'deepseek', url: AI_PRESETS.deepseek.url, model: AI_PRESETS.deepseek.model, apiKey: '' };
+    }
+  }
+  let aiCfg = loadAiCfg();
+  let aiHistory = [];
+  let aiLastQuestion = '';
+  let aiLastAnswer = '';
+  let aiAbortCtrl = null;
+
+  const snipOverlay = document.createElement('div');
+  snipOverlay.id = 'ms-snip-overlay';
+  snipOverlay.innerHTML = `
+    <div id="ms-snip-tip">
+      <span>🎯 拖动画框选中不会的题目（松手自动识别并讲解）</span>
+      <button id="ms-snip-cancel">取消</button>
+    </div>
+    <div id="ms-snip-box"></div>
+  `;
+  document.body.appendChild(snipOverlay);
+
+  const aiPanel = document.createElement('div');
+  aiPanel.id = 'ms-ai-panel';
+  aiPanel.innerHTML = `
+    <div class="ms-ai-hdr">
+      <h3>🤖 盟刷 AI 讲题</h3>
+      <button class="ms-btn ai" id="ms-ai-resnip">重新框选</button>
+      <button class="ms-btn" id="ms-ai-cfg-btn">⚙️API</button>
+      <button class="ms-btn" id="ms-ai-close">✕</button>
+    </div>
+    <div id="ms-ai-cfg">
+      <div style="font-weight:700;color:#92400E;margin-bottom:4px;">页内直出讲解配置（Key 仅保存在本机浏览器，不配也可免费点下方按钮跳网页版）</div>
+      <label>服务商预设</label>
+      <select id="ms-ai-provider">
+        <option value="deepseek">DeepSeek 官方（推荐，支持直连）</option>
+        <option value="doubao">豆包 / 火山方舟（需填接入点或模型名）</option>
+        <option value="custom">自定义 OpenAI 兼容接口（如硅基流动/Kimi/千问）</option>
+      </select>
+      <label>接口地址 (Endpoint)</label>
+      <input id="ms-ai-url" placeholder="https://api.deepseek.com/chat/completions" />
+      <label>模型名称 / 接入点 ID</label>
+      <input id="ms-ai-model" placeholder="deepseek-chat 或 deepseek-reasoner" />
+      <label>API Key</label>
+      <input id="ms-ai-key" type="password" placeholder="sk-...（仅存本地）" />
+      <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:4px;">
+        <button class="ms-btn" id="ms-ai-cfg-hide">收起</button>
+        <button class="ms-btn active" id="ms-ai-cfg-save">保存配置</button>
+      </div>
+    </div>
+    <div class="ms-ai-qbox">
+      <textarea id="ms-ai-qtext" placeholder="框选题目后会自动出现在这里，也可以手动修改或粘贴题目..."></textarea>
+      <div id="ms-ai-imgs"></div>
+      <div class="ms-ai-actions">
+        <button class="ms-btn ai" id="ms-ai-run">✨ 页内AI讲解</button>
+        <button class="ms-btn active" id="ms-ai-open-ds">🚀 跳DeepSeek免费问</button>
+        <button class="ms-btn" id="ms-ai-open-db">🫧 跳豆包免费问</button>
+        <button class="ms-btn" id="ms-ai-save-note">📝 存笔记</button>
+      </div>
+    </div>
+    <div id="ms-ai-out">
+      <div class="ms-ai-msg">💡 <b>两种用法任选：</b><br/>1. <b>零成本免费用</b>：框选题目后点「🚀跳DeepSeek免费问」或「🫧跳豆包免费问」，已自动复制名师提示词+题目，打开官网粘贴即得详细解析；<br/>2. <b>页内直接讲解</b>：点右上角「⚙️API」填入 DeepSeek / 豆包 Key，框选松手后直接在此处实时出字讲解，还能一键存入错题笔记！</div>
+    </div>
+    <div class="ms-ai-foot">
+      <input id="ms-ai-followup" placeholder="没听懂？继续追问（如：为什么不选B？）..." />
+      <button class="ms-btn ai" id="ms-ai-send">追问</button>
+    </div>
+  `;
+  document.body.appendChild(aiPanel);
+
+  function syncAiCfgInputs() {
+    document.getElementById('ms-ai-provider').value = aiCfg.provider;
+    document.getElementById('ms-ai-url').value = aiCfg.url;
+    document.getElementById('ms-ai-model').value = aiCfg.model;
+    document.getElementById('ms-ai-key').value = aiCfg.apiKey;
+  }
+  syncAiCfgInputs();
+
+  document.getElementById('ms-ai-provider').onchange = (e) => {
+    const p = AI_PRESETS[e.target.value] || AI_PRESETS.deepseek;
+    document.getElementById('ms-ai-url').value = p.url;
+    document.getElementById('ms-ai-model').value = p.model;
+  };
+  document.getElementById('ms-ai-cfg-btn').onclick = () => {
+    document.getElementById('ms-ai-cfg').classList.toggle('open');
+  };
+  document.getElementById('ms-ai-cfg-hide').onclick = () => {
+    document.getElementById('ms-ai-cfg').classList.remove('open');
+  };
+  document.getElementById('ms-ai-cfg-save').onclick = () => {
+    aiCfg = {
+      provider: document.getElementById('ms-ai-provider').value,
+      url: document.getElementById('ms-ai-url').value.trim(),
+      model: document.getElementById('ms-ai-model').value.trim(),
+      apiKey: document.getElementById('ms-ai-key').value.trim()
+    };
+    try { localStorage.setItem(AI_CFG_KEY, JSON.stringify(aiCfg)); } catch (_) {}
+    document.getElementById('ms-ai-cfg').classList.remove('open');
+    showToast('AI 配置已保存到本机');
+  };
+
+  function openAiPanel(open) {
+    if (open && state.notesOpen) openNotes(false);
+    aiPanel.classList.toggle('open', open);
+    document.getElementById('ms-ai-btn').classList.toggle('active', open);
+  }
+  document.getElementById('ms-ai-close').onclick = () => openAiPanel(false);
+
+  function isMengshuaNode(node) {
+    let el = node.nodeType === 1 ? node : node.parentElement;
+    while (el) {
+      if (el.id && el.id.startsWith('ms-')) return true;
+      el = el.parentElement;
+    }
+    return false;
+  }
+
+  function rectIntersects(r1, r2) {
+    return !(r1.right < r2.left || r1.left > r2.right || r1.bottom < r2.top || r1.top > r2.bottom);
+  }
+
+  function extractContentInRect(selRect) {
+    const chunks = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+        if (isMengshuaNode(node)) return NodeFilter.FILTER_REJECT;
+        const p = node.parentElement;
+        if (!p) return NodeFilter.FILTER_REJECT;
+        const tag = p.tagName;
+        if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT') return NodeFilter.FILTER_REJECT;
+        const st = window.getComputedStyle(p);
+        if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) === 0) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    const range = document.createRange();
+    let n;
+    while ((n = walker.nextNode())) {
+      try {
+        range.selectNodeContents(n);
+        const rects = range.getClientRects();
+        for (const r of rects) {
+          if (r.width > 0 && r.height > 0 && rectIntersects(r, selRect)) {
+            chunks.push({ top: Math.round(r.top / 8) * 8, left: r.left, text: n.nodeValue.trim() });
+            break;
+          }
+        }
+      } catch (_) {}
+    }
+    chunks.sort((a, b) => (a.top !== b.top ? a.top - b.top : a.left - b.left));
+    const lines = [];
+    let lastTop = null;
+    for (const c of chunks) {
+      if (lastTop !== null && Math.abs(c.top - lastTop) <= 8 && lines.length) {
+        lines[lines.length - 1] += ' ' + c.text;
+      } else {
+        lines.push(c.text);
+      }
+      lastTop = c.top;
+    }
+    const imgs = [];
+    document.querySelectorAll('img').forEach((im) => {
+      if (isMengshuaNode(im)) return;
+      const r = im.getBoundingClientRect();
+      if (r.width >= 24 && r.height >= 24 && rectIntersects(r, selRect) && im.src) {
+        imgs.push(im.src);
+      }
+    });
+    return { text: lines.join('\n').replace(/\n{3,}/g, '\n\n').trim(), imgs };
+  }
+
+  function buildTutorPrompt(qText) {
+    return `你是一位经验丰富的公考/事业单位（行测、申论、职测等）辅导老师。请针对我框选的这道题目给出清晰、简洁、易懂的讲解：\n1. 【考点定位】一句话说明考查题型与核心考点；\n2. 【解题思路】给出最直接的破题步骤或排除技巧；\n3. 【逐项辨析】简要说明正确项理由与干扰项错因；\n4. 【答案与复盘】明确最终答案及同类题避坑要点。\n\n题目内容如下：\n${qText}`;
+  }
+
+  function copyAndOpenWebAI(name, url) {
+    const q = document.getElementById('ms-ai-qtext').value.trim();
+    if (!q) { showToast('请先框选或输入题目内容'); return; }
+    const prompt = buildTutorPrompt(q);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(prompt).catch(() => {});
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = prompt; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch (_) {}
+      document.body.removeChild(ta);
+    }
+    showToast(`已复制题目与讲题提示词，正在打开 ${name}，直接粘贴发送即可！`);
+    window.open(url, '_blank');
+  }
+
+  async function callAiStream(messages, targetEl) {
+    if (!aiCfg.apiKey) {
+      targetEl.innerHTML = '⚠️ 尚未配置 API Key。<br/>你可以点击右上角 <b>「⚙️API」</b> 填入 DeepSeek / 豆包 Key 实现页内直接讲解；或者直接点击上方 <b>「🚀跳DeepSeek免费问」/「🫧跳豆包免费问」</b> 零成本使用官网版！';
+      return '';
+    }
+    if (aiAbortCtrl) { try { aiAbortCtrl.abort(); } catch (_) {} }
+    aiAbortCtrl = new AbortController();
+    targetEl.textContent = '🤔 正在思考并生成讲解...';
+    let full = '';
+    try {
+      const resp = await fetch(aiCfg.url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + aiCfg.apiKey
+        },
+        body: JSON.stringify({
+          model: aiCfg.model,
+          messages,
+          stream: true,
+          temperature: 0.3
+        }),
+        signal: aiAbortCtrl.signal
+      });
+      if (!resp.ok) {
+        const errTxt = await resp.text().catch(() => '');
+        throw new Error(`HTTP ${resp.status}: ${errTxt.slice(0, 180)}`);
+      }
+      if (!resp.body || !resp.body.getReader) {
+        const j = await resp.json();
+        full = j.choices?.[0]?.message?.content || '';
+        targetEl.textContent = full || '（未返回内容）';
+        return full;
+      }
+      const reader = resp.body.getReader();
+      const dec = new TextDecoder('utf-8');
+      let buf = '';
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const parts = buf.split('\n');
+        buf = parts.pop() || '';
+        for (const line of parts) {
+          const s = line.trim();
+          if (!s.startsWith('data:')) continue;
+          const payload = s.slice(5).trim();
+          if (payload === '[DONE]') continue;
+          try {
+            const obj = JSON.parse(payload);
+            const delta = obj.choices?.[0]?.delta;
+            const piece = (delta?.reasoning_content ? '' : '') + (delta?.content || '');
+            if (piece) {
+              full += piece;
+              targetEl.textContent = full;
+              const outBox = document.getElementById('ms-ai-out');
+              outBox.scrollTop = outBox.scrollHeight;
+            }
+          } catch (_) {}
+        }
+      }
+      if (!full) targetEl.textContent = '（模型未返回正文，请检查模型名称或余额）';
+      return full;
+    } catch (err) {
+      if (err.name === 'AbortError') return full;
+      targetEl.textContent = `❌ 页内请求失败：${err.message}\n\n提示：请检查 API Key、模型名是否正确，或改点上方「🚀跳DeepSeek免费问 / 🫧跳豆包免费问」直接打开网页版使用。`;
+      return '';
+    }
+  }
+
+  async function runInitialAiExplain() {
+    const q = document.getElementById('ms-ai-qtext').value.trim();
+    if (!q) { showToast('请先框选或输入题目内容'); return; }
+    aiLastQuestion = q;
+    aiHistory = [
+      { role: 'system', content: '你是一位严谨清晰的公考与事业单位辅导老师，擅长用简洁易懂的步骤讲解行测、申论、职测与综应题目。' },
+      { role: 'user', content: buildTutorPrompt(q) }
+    ];
+    const out = document.getElementById('ms-ai-out');
+    out.innerHTML = '';
+    const msgEl = document.createElement('div');
+    msgEl.className = 'ms-ai-msg';
+    out.appendChild(msgEl);
+    const ans = await callAiStream(aiHistory, msgEl);
+    if (ans) {
+      aiLastAnswer = ans;
+      aiHistory.push({ role: 'assistant', content: ans });
+    }
+  }
+
+  async function runFollowupAi() {
+    const inp = document.getElementById('ms-ai-followup');
+    const txt = inp.value.trim();
+    if (!txt) return;
+    if (!aiHistory.length) {
+      document.getElementById('ms-ai-qtext').value = txt;
+      inp.value = '';
+      runInitialAiExplain();
+      return;
+    }
+    inp.value = '';
+    const out = document.getElementById('ms-ai-out');
+    const uEl = document.createElement('div');
+    uEl.className = 'ms-ai-msg user';
+    uEl.textContent = '追问：' + txt;
+    out.appendChild(uEl);
+    const aEl = document.createElement('div');
+    aEl.className = 'ms-ai-msg';
+    out.appendChild(aEl);
+    out.scrollTop = out.scrollHeight;
+    aiHistory.push({ role: 'user', content: txt });
+    const ans = await callAiStream(aiHistory, aEl);
+    if (ans) {
+      aiLastAnswer += '\n\n【追问】' + txt + '\n' + ans;
+      aiHistory.push({ role: 'assistant', content: ans });
+    }
+  }
+
+  // Snip selection interaction
+  const snipBox = document.getElementById('ms-snip-box');
+  let snipStart = null;
+  let snipPointerId = null;
+
+  function startSnipMode() {
+    if (state.drawMode) toggleDrawMode(false);
+    openAiPanel(false);
+    snipBox.style.display = 'none';
+    snipStart = null;
+    snipPointerId = null;
+    snipOverlay.classList.add('active');
+    showToast('请拖动画框选中不会的题目');
+  }
+  function stopSnipMode() {
+    snipOverlay.classList.remove('active');
+    snipBox.style.display = 'none';
+    snipStart = null;
+    snipPointerId = null;
+  }
+
+  document.getElementById('ms-snip-cancel').onclick = (e) => { e.stopPropagation(); stopSnipMode(); };
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && snipOverlay.classList.contains('active')) stopSnipMode();
+  });
+
+  snipOverlay.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('#ms-snip-tip')) return;
+    snipPointerId = e.pointerId;
+    try { snipOverlay.setPointerCapture(e.pointerId); } catch (_) {}
+    e.preventDefault();
+    snipStart = { x: e.clientX, y: e.clientY };
+    snipBox.style.left = e.clientX + 'px';
+    snipBox.style.top = e.clientY + 'px';
+    snipBox.style.width = '0px';
+    snipBox.style.height = '0px';
+    snipBox.style.display = 'block';
+  });
+
+  snipOverlay.addEventListener('pointermove', (e) => {
+    if (!snipStart || e.pointerId !== snipPointerId) return;
+    e.preventDefault();
+    const x = Math.min(snipStart.x, e.clientX);
+    const y = Math.min(snipStart.y, e.clientY);
+    const w = Math.abs(e.clientX - snipStart.x);
+    const h = Math.abs(e.clientY - snipStart.y);
+    snipBox.style.left = x + 'px';
+    snipBox.style.top = y + 'px';
+    snipBox.style.width = w + 'px';
+    snipBox.style.height = h + 'px';
+  });
+
+  function finishSnip(e) {
+    if (!snipStart || e.pointerId !== snipPointerId) return;
+    try { snipOverlay.releasePointerCapture(e.pointerId); } catch (_) {}
+    const left = Math.min(snipStart.x, e.clientX);
+    const top = Math.min(snipStart.y, e.clientY);
+    const right = Math.max(snipStart.x, e.clientX);
+    const bottom = Math.max(snipStart.y, e.clientY);
+    stopSnipMode();
+    if (right - left < 18 || bottom - top < 18) {
+      showToast('选框太小，请重新拖动框选整道题目');
+      return;
+    }
+    const { text, imgs } = extractContentInRect({ left, top, right, bottom });
+    document.getElementById('ms-ai-qtext').value = text || '';
+    const imgBox = document.getElementById('ms-ai-imgs');
+    imgBox.innerHTML = '';
+    if (imgs.length) {
+      imgs.slice(0, 4).forEach((src) => {
+        const im = document.createElement('img');
+        im.src = src;
+        im.title = '框选内检测到的题目图片（点击新标签打开可保存发给豆包识图）';
+        im.onclick = () => window.open(src, '_blank');
+        imgBox.appendChild(im);
+      });
+    }
+    openAiPanel(true);
+    if (!text && imgs.length) {
+      showToast('检测到纯图片题（如图推），可点缩略图保存后发给豆包识图');
+    } else if (!text) {
+      showToast('未识别到文字，请手动粘贴或重新框选');
+    } else if (aiCfg.apiKey) {
+      runInitialAiExplain();
+    } else {
+      showToast(`已提取题目（${text.length}字），点按钮即可免费问 DeepSeek / 豆包`);
+    }
+  }
+  snipOverlay.addEventListener('pointerup', finishSnip);
+  snipOverlay.addEventListener('pointercancel', stopSnipMode);
+
+  document.getElementById('ms-ai-btn').onclick = () => startSnipMode();
+  document.getElementById('ms-dock-ai').onclick = () => startSnipMode();
+  document.getElementById('ms-ai-resnip').onclick = () => startSnipMode();
+  document.getElementById('ms-ai-run').onclick = () => runInitialAiExplain();
+  document.getElementById('ms-ai-open-ds').onclick = () => copyAndOpenWebAI('DeepSeek', 'https://chat.deepseek.com/');
+  document.getElementById('ms-ai-open-db').onclick = () => copyAndOpenWebAI('豆包', 'https://www.doubao.com/chat/');
+  document.getElementById('ms-ai-send').onclick = () => runFollowupAi();
+  document.getElementById('ms-ai-followup').onkeydown = (e) => { if (e.key === 'Enter') runFollowupAi(); };
+  document.getElementById('ms-ai-save-note').onclick = () => {
+    const q = document.getElementById('ms-ai-qtext').value.trim();
+    if (!q && !aiLastAnswer) { showToast('还没有可保存的题目或讲解'); return; }
+    state.notes.unshift({
+      id: 'n_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      subject: state.selectedSubject === '全部' ? '行测' : state.selectedSubject,
+      title: (q || 'AI错题讲解').split('\n')[0].slice(0, 20),
+      quote: q,
+      body: aiLastAnswer || '（已保存框选题目，待补充解析）',
+      url: location.href,
+      updatedAt: Date.now()
+    });
+    saveNotes();
+    showToast('已一键存入「盟刷笔记」！');
+  };
 
   renderChips();
   refreshToolUI();
