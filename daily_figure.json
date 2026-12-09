@@ -1,0 +1,81 @@
+{
+  "updatedAt": "2026-12-09",
+  "count": 15,
+  "items": [
+    {
+      "difficulty": "四海进阶",
+      "dynamicRule": 17,
+      "seed": "2026-12-09-0"
+    },
+    {
+      "difficulty": "四海进阶",
+      "dynamicRule": 10,
+      "seed": "2026-12-09-1"
+    },
+    {
+      "difficulty": "四海进阶",
+      "dynamicRule": 18,
+      "seed": "2026-12-09-2"
+    },
+    {
+      "difficulty": "四海进阶",
+      "dynamicRule": 19,
+      "seed": "2026-12-09-3"
+    },
+    {
+      "difficulty": "国考地狱",
+      "dynamicRule": 21,
+      "seed": "2026-12-09-4"
+    },
+    {
+      "difficulty": "四海进阶",
+      "dynamicRule": 19,
+      "seed": "2026-12-09-5"
+    },
+    {
+      "difficulty": "四海进阶",
+      "dynamicRule": 16,
+      "seed": "2026-12-09-6"
+    },
+    {
+      "difficulty": "四海进阶",
+      "dynamicRule": 20,
+      "seed": "2026-12-09-7"
+    },
+    {
+      "difficulty": "四海进阶",
+      "dynamicRule": 15,
+      "seed": "2026-12-09-8"
+    },
+    {
+      "difficulty": "四海进阶",
+      "dynamicRule": 18,
+      "seed": "2026-12-09-9"
+    },
+    {
+      "difficulty": "四海进阶",
+      "dynamicRule": 11,
+      "seed": "2026-12-09-10"
+    },
+    {
+      "difficulty": "四海进阶",
+      "dynamicRule": 12,
+      "seed": "2026-12-09-11"
+    },
+    {
+      "difficulty": "四海进阶",
+      "dynamicRule": 14,
+      "seed": "2026-12-09-12"
+    },
+    {
+      "difficulty": "国考地狱",
+      "dynamicRule": 13,
+      "seed": "2026-12-09-13"
+    },
+    {
+      "difficulty": "四海进阶",
+      "dynamicRule": 20,
+      "seed": "2026-12-09-14"
+    }
+  ]
+}

@@ -1,0 +1,216 @@
+{
+  "updatedAt": "2026-12-09",
+  "count": 15,
+  "items": [
+    {
+      "typeName": "截位直除",
+      "knowledgePoint": "综合分析/速算",
+      "expression": "8723 ÷ 390 ≈ ?",
+      "prompt": "截位直除快速估算：",
+      "options": [
+        "21.0",
+        "23.9",
+        "20.3",
+        "22.4"
+      ],
+      "answerIndex": 3,
+      "trickExplanation": "分母截三位估算，精确值约 22.37。"
+    },
+    {
+      "typeName": "基期量计算",
+      "knowledgePoint": "基期与现期",
+      "expression": "现期 = 2900 亿元，增速 r = +7%\n基期量 ≈ ?",
+      "prompt": "快速估算基期量：",
+      "options": [
+        "2706 亿元",
+        "3279 亿元",
+        "2704 亿元",
+        "2710 亿元"
+      ],
+      "answerIndex": 3,
+      "trickExplanation": "基期 = 2900 ÷ 1.07 ≈ 2710 亿元。"
+    },
+    {
+      "typeName": "百化分增长量",
+      "knowledgePoint": "增长量/百化分",
+      "expression": "现期 = 5980 万吨，同比 +8.3%\n同比增长量 ≈ ?",
+      "prompt": "百化分速算增长量：",
+      "options": [
+        "457.6 万吨",
+        "458.3 万吨",
+        "456.9 万吨",
+        "456.2 万吨"
+      ],
+      "answerIndex": 1,
+      "trickExplanation": "8.3% ≈ 1/12（n=12），增长量 ≈ 5980 ÷ 13 ≈ 460.0 万吨。"
+    },
+    {
+      "typeName": "间隔增长率",
+      "knowledgePoint": "增长率/同比环比",
+      "expression": "今年增速 r₁=17%，上年增速 r₂=-5%\n间隔增长率 R = r₁+r₂+r₁r₂ ≈ ?",
+      "prompt": "套用间隔增长率公式：",
+      "options": [
+        "15.2%",
+        "9.8%",
+        "10.5%",
+        "11.2%"
+      ],
+      "answerIndex": 3,
+      "trickExplanation": "R = 17%+(-5%)+-0.85% ≈ 11.2%。"
+    },
+    {
+      "typeName": "混合增长率",
+      "knowledgePoint": "增长率/同比环比",
+      "expression": "部分A增速 15%，部分B增速 9%，基期比 3:2\n整体混合增速 ≈ ?",
+      "prompt": "用线段法速算混合增速：",
+      "options": [
+        "12.6%",
+        "14.4%",
+        "17.9%",
+        "10.5%"
+      ],
+      "answerIndex": 0,
+      "trickExplanation": "居中偏向基数大者，混合增速约 12.6%。"
+    },
+    {
+      "typeName": "两期比重差",
+      "knowledgePoint": "比重问题",
+      "expression": "现期比重 34%，部分增速 a=9%，整体增速 b=16%\n两期比重变化 ≈ ?",
+      "prompt": "判升降并估算变化百分点：",
+      "options": [
+        "下降 2.2 个百分点",
+        "下降 7.0 个百分点",
+        "下降 4.5 个百分点",
+        "上升 2.2 个百分点"
+      ],
+      "answerIndex": 0,
+      "trickExplanation": "a-b=-7%（比重下降）且变化小于 7 个百分点，精确值约 -2.18 个百分点。"
+    },
+    {
+      "typeName": "平均数增长率",
+      "knowledgePoint": "平均数问题",
+      "expression": "总量增速 a=29%，份数增速 b=3%\n平均数增长率 ≈ ?",
+      "prompt": "快速计算平均数增长率：",
+      "options": [
+        "23.8%",
+        "23.1%",
+        "37.4%",
+        "25.2%"
+      ],
+      "answerIndex": 3,
+      "trickExplanation": "(a-b)/(1+b) = 26% ÷ 1.03 ≈ 25.2%。"
+    },
+    {
+      "typeName": "基期比重",
+      "knowledgePoint": "比重问题",
+      "expression": "现期比重 25%，部分增速 a=13%，整体增速 b=5%\n基期比重 ≈ ?",
+      "prompt": "估算基期比重：",
+      "options": [
+        "23.2%",
+        "21.1%",
+        "21.8%",
+        "25.1%"
+      ],
+      "answerIndex": 0,
+      "trickExplanation": "基期比重 = 25%×(1+5%)/(1+13%) ≈ 23.2%。"
+    },
+    {
+      "typeName": "多位数乘法",
+      "knowledgePoint": "综合分析/速算",
+      "expression": "439 × 86 ≈ ?",
+      "prompt": "放缩/拆分速算：",
+      "options": [
+        "37752",
+        "40019",
+        "42284",
+        "37754"
+      ],
+      "answerIndex": 3,
+      "trickExplanation": "精确值 439×86 = 37754。"
+    },
+    {
+      "typeName": "拉动增长",
+      "knowledgePoint": "增长率/同比环比",
+      "expression": "部分增量 = 800 亿元，整体基期 = 3920 亿元\n拉动整体增长约多少个百分点？",
+      "prompt": "套用「部分增量÷整体基期」：",
+      "options": [
+        "22.9 个百分点",
+        "20.4 个百分点",
+        "19.7 个百分点",
+        "19.0 个百分点"
+      ],
+      "answerIndex": 1,
+      "trickExplanation": "800 ÷ 3920 ≈ 20.4 个百分点。"
+    },
+    {
+      "typeName": "截位直除",
+      "knowledgePoint": "综合分析/速算",
+      "expression": "7951 ÷ 647 ≈ ?",
+      "prompt": "截位直除快速估算：",
+      "options": [
+        "13.1",
+        "14.9",
+        "12.3",
+        "14.0"
+      ],
+      "answerIndex": 2,
+      "trickExplanation": "分母截三位估算，精确值约 12.29。"
+    },
+    {
+      "typeName": "基期量计算",
+      "knowledgePoint": "基期与现期",
+      "expression": "现期 = 8890 亿元，增速 r = +30%\n基期量 ≈ ?",
+      "prompt": "快速估算基期量：",
+      "options": [
+        "7796 亿元",
+        "8275 亿元",
+        "6838 亿元",
+        "6834 亿元"
+      ],
+      "answerIndex": 2,
+      "trickExplanation": "基期 = 8890 ÷ 1.30 ≈ 6838 亿元。"
+    },
+    {
+      "typeName": "百化分增长量",
+      "knowledgePoint": "增长量/百化分",
+      "expression": "现期 = 3200 万吨，同比 +11.1%\n同比增长量 ≈ ?",
+      "prompt": "百化分速算增长量：",
+      "options": [
+        "342.1 万吨",
+        "319.7 万吨",
+        "386.9 万吨",
+        "319.0 万吨"
+      ],
+      "answerIndex": 1,
+      "trickExplanation": "11.1% ≈ 1/9（n=9），增长量 ≈ 3200 ÷ 10 ≈ 320.0 万吨。"
+    },
+    {
+      "typeName": "间隔增长率",
+      "knowledgePoint": "增长率/同比环比",
+      "expression": "今年增速 r₁=9%，上年增速 r₂=-6%\n间隔增长率 R = r₁+r₂+r₁r₂ ≈ ?",
+      "prompt": "套用间隔增长率公式：",
+      "options": [
+        "2.2%",
+        "3.9%",
+        "2.5%",
+        "4.6%"
+      ],
+      "answerIndex": 2,
+      "trickExplanation": "R = 9%+(-6%)+-0.54% ≈ 2.5%。"
+    },
+    {
+      "typeName": "混合增长率",
+      "knowledgePoint": "增长率/同比环比",
+      "expression": "部分A增速 28%，部分B增速 16%，基期比 2:2\n整体混合增速 ≈ ?",
+      "prompt": "用线段法速算混合增速：",
+      "options": [
+        "22.0%",
+        "19.9%",
+        "20.6%",
+        "31.2%"
+      ],
+      "answerIndex": 0,
+      "trickExplanation": "居中偏向基数大者，混合增速约 22.0%。"
+    }
+  ]
+}
