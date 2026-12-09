@@ -1,4 +1,4 @@
-name: Daily Current Affairs Auto-Update
+name: Daily Current Affairs & Real Exam Auto-Update
 
 on:
   schedule:
@@ -16,14 +16,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Fetch latest official news & generate daily 15-question packs
+      - name: Shallow blobless clone open-source exam repo (ERRRC/kaogongzhentizhengliu)
+        run: |
+          git clone --depth 1 --filter=blob:none --no-checkout https://github.com/ERRRC/kaogongzhentizhengliu.git /tmp/kaogong
+      - name: Fetch latest official news & sample 15 real exam questions/day
         run: |
           python scripts/update_daily_politics.py
-          python scripts/update_daily_packs.py
-      - name: Commit updated daily JSON packs
+          python scripts/update_daily_packs.py --repo /tmp/kaogong
+      - name: Commit updated daily JSON packs and daily images
         run: |
           git config user.name "mengshua-bot"
           git config user.email "bot@mengshua.local"
-          git add daily_politics.json daily_math.json daily_figure.json
-          git diff --staged --quiet || git commit -m "chore: daily 15-question packs auto-update $(date +'%Y-%m-%d')"
+          git add -A daily_politics.json daily_math.json daily_figure.json daily_imgs
+          git diff --staged --quiet || git commit -m "chore: daily 15-question real-exam packs auto-update $(date +'%Y-%m-%d')"
           git push

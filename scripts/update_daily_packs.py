@@ -1,18 +1,28 @@
 #!/usr/bin/env python3
 """
 Daily 07:00 AM generator for Mengshua Android App Cloud Packs:
-- daily_math.json   : 15 fresh Data-Analysis speed-calculation questions/day (10 exam types)
-- daily_figure.json : 15 fresh high-difficulty Graphic-Reasoning questions/day (14 rules)
+- daily_figure.json : 15 real past-exam Graphic-Reasoning questions/day from ERRRC/kaogongzhentizhengliu
+- daily_math.json   : 15 real past-exam Data-Analysis questions (realItems) + 15 pure speed-math drills (items)
+- daily_imgs/       : Today's ~30-45 real exam PNG/JPG images mirrored directly on GitHub Pages for fast China loading
 """
+import argparse
 import datetime
+import html
 import json
+import os
 import random
+import re
+import shutil
+import subprocess
 from pathlib import Path
+from typing import List, Optional, Tuple
 
 TODAY = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).strftime("%Y-%m-%d")
 RNG = random.Random(f"mengshua-{TODAY}")
+PAGES_BASE = "https://hai769057-max.github.io/mengshua-web"
+DAILY_IMGS_DIR = Path("daily_imgs")
 
-# ==================== 1. DAILY MATH (15 Qs / 10 TYPES) ====================
+# ==================== 1. PURE SPEED-MATH DRILLS (15 Qs / 10 TYPES) ====================
 SPECIAL_FRACS = [
     (16.7, 6, "1/6"), (14.3, 7, "1/7"), (12.5, 8, "1/8"), (11.1, 9, "1/9"),
     (9.1, 11, "1/11"), (8.3, 12, "1/12"), (7.7, 13, "1/13"), (7.1, 14, "1/14"),
@@ -36,7 +46,7 @@ def make_opts(correct: float, suffix: str = "", dec: int = 1, ratio: float = 0.0
 
 
 def gen_math_item(kind_idx: int) -> dict:
-    if kind_idx == 0:  # 截位直除
+    if kind_idx == 0:
         a, b = RNG.randint(2100, 9800), RNG.randint(135, 860)
         ans = a / b
         opts, idx = make_opts(ans, "", 1, 0.07)
@@ -46,7 +56,7 @@ def gen_math_item(kind_idx: int) -> dict:
             "options": opts, "answerIndex": idx,
             "trickExplanation": f"分母截三位（或选项首位不同截两位），{a} ÷ {b} ≈ {ans:.2f}。"
         }
-    elif kind_idx == 1:  # 基期量
+    elif kind_idx == 1:
         cur, r = RNG.randint(250, 950) * 10, RNG.randint(6, 32)
         ans = cur / (1 + r / 100)
         opts, idx = make_opts(ans, " 亿元", 0, 0.06)
@@ -56,7 +66,7 @@ def gen_math_item(kind_idx: int) -> dict:
             "options": opts, "answerIndex": idx,
             "trickExplanation": f"基期 = {cur} ÷ {1 + r / 100:.2f} ≈ {round(ans)} 亿元。"
         }
-    elif kind_idx == 2:  # 百化分增长量
+    elif kind_idx == 2:
         rp, n, fl = RNG.choice(SPECIAL_FRACS)
         cur = RNG.randint(18, 90) * (n + 1) * 10 + RNG.randint(-30, 30)
         ans = cur * (rp / 100) / (1 + rp / 100)
@@ -67,7 +77,7 @@ def gen_math_item(kind_idx: int) -> dict:
             "options": opts, "answerIndex": idx,
             "trickExplanation": f"{rp}% ≈ {fl}（n={n}），增长量 ≈ {cur} ÷ {n+1} ≈ {cur/(n+1):.1f} 万吨。"
         }
-    elif kind_idx == 3:  # 间隔增长率
+    elif kind_idx == 3:
         r1, r2 = RNG.randint(5, 25), RNG.randint(-8, 22)
         ans = r1 + r2 + (r1 * r2) / 100.0
         opts, idx = make_opts(ans, "%", 1, 0.12)
@@ -78,7 +88,7 @@ def gen_math_item(kind_idx: int) -> dict:
             "options": opts, "answerIndex": idx,
             "trickExplanation": f"R = {r1}% + ({r2}%) + {r1}%×({r2}%) = {r1+r2}% + {r1*r2/100:.2f}% ≈ {ans:.1f}%。"
         }
-    elif kind_idx == 4:  # 混合增长率（线段法）
+    elif kind_idx == 4:
         a = RNG.randint(12, 28)
         b = RNG.randint(2, a - 6)
         wa, wb = RNG.choice([(1, 1), (2, 1), (3, 1), (1, 2), (1, 3)])
@@ -91,7 +101,7 @@ def gen_math_item(kind_idx: int) -> dict:
             "options": opts, "answerIndex": idx,
             "trickExplanation": f"混合增速居中（{b}%~{a}%）且偏向基数大者，按距离与量成反比得 ({a}×{wa}+{b}×{wb})/{wa+wb} ≈ {ans:.1f}%。"
         }
-    elif kind_idx == 5:  # 两期比重差
+    elif kind_idx == 5:
         share, a = RNG.randint(20, 62), RNG.randint(8, 26)
         diff = RNG.choice([-8, -5, 5, 7, 10])
         b = a - diff
@@ -112,7 +122,7 @@ def gen_math_item(kind_idx: int) -> dict:
             "options": [x[0] for x in raw_opts], "answerIndex": next(i for i, x in enumerate(raw_opts) if x[1]),
             "trickExplanation": f"a-b={a-b}%（比重{d_word}）且 |变化|<{abs(a-b)} 个百分点，精确值 ≈ {ans:.2f} 个百分点。"
         }
-    elif kind_idx == 6:  # 平均数增长率
+    elif kind_idx == 6:
         a = RNG.randint(10, 32)
         b = RNG.randint(2, 20)
         if b == a:
@@ -126,7 +136,7 @@ def gen_math_item(kind_idx: int) -> dict:
             "options": opts, "answerIndex": idx,
             "trickExplanation": f"r = ({a}-{b})% ÷ {1+b/100:.2f} ≈ {ans:.1f}%。"
         }
-    elif kind_idx == 7:  # 基期比重
+    elif kind_idx == 7:
         share, a, b = RNG.randint(22, 65), RNG.randint(6, 25), RNG.randint(3, 20)
         ans = share * (1 + b / 100) / (1 + a / 100)
         opts, idx = make_opts(ans, "%", 1, 0.08)
@@ -137,7 +147,7 @@ def gen_math_item(kind_idx: int) -> dict:
             "options": opts, "answerIndex": idx,
             "trickExplanation": f"基期比重 = {share}% × (1+{b}%)/(1+{a}%) ≈ {ans:.1f}%（a>b则基期更小，a<b则基期更大）。"
         }
-    elif kind_idx == 8:  # 多位数乘法
+    elif kind_idx == 8:
         a, b = RNG.randint(135, 880), RNG.randint(24, 86)
         ans = float(a * b)
         opts, idx = make_opts(ans, "", 0, 0.06)
@@ -147,7 +157,7 @@ def gen_math_item(kind_idx: int) -> dict:
             "options": opts, "answerIndex": idx,
             "trickExplanation": f"拆分凑整或一放一缩估算，精确值 {a}×{b} = {int(ans)}。"
         }
-    else:  # 拉动增长百分点
+    else:
         part_inc = RNG.randint(15, 95) * 10
         base_tot = RNG.randint(250, 900) * 10
         ans = part_inc / base_tot * 100
@@ -161,120 +171,317 @@ def gen_math_item(kind_idx: int) -> dict:
         }
 
 
-def build_daily_math():
-    # 15 questions covering all 10 types + 5 extra high-frequency picks
+# ==================== 2. REAL OPEN-SOURCE EXAM PARSER (ERRRC/kaogongzhentizhengliu) ====================
+def git_ls_tree(repo_dir: str) -> List[str]:
+    out = subprocess.check_output(
+        ["git", "-C", repo_dir, "-c", "core.quotepath=false", "ls-tree", "-r", "--name-only", "HEAD"],
+        text=True, encoding="utf-8"
+    )
+    return out.splitlines()
+
+
+def git_show_text(repo_dir: str, rel_path: str) -> Optional[str]:
+    try:
+        return subprocess.check_output(
+            ["git", "-C", repo_dir, "show", f"HEAD:{rel_path}"],
+            text=True, encoding="utf-8", errors="replace"
+        )
+    except Exception:
+        return None
+
+
+def git_export_image(repo_dir: str, repo_img_path: str, out_name: str) -> Optional[str]:
+    try:
+        data = subprocess.check_output(["git", "-C", repo_dir, "show", f"HEAD:{repo_img_path}"])
+        if not data or len(data) < 200:
+            return None
+        DAILY_IMGS_DIR.mkdir(parents=True, exist_ok=True)
+        out_path = DAILY_IMGS_DIR / out_name
+        out_path.write_bytes(data)
+        return f"{PAGES_BASE}/daily_imgs/{out_name}?d={TODAY}"
+    except Exception:
+        return None
+
+
+def strip_html(raw: str) -> str:
+    s = re.sub(r"<br\s*/?>", "\n", raw, flags=re.I)
+    s = re.sub(r"</p>\s*<p[^>]*>", "\n", s, flags=re.I)
+    s = re.sub(r"<img[^>]*>", "", s, flags=re.I)
+    s = re.sub(r"<[^>]+>", "", s)
+    s = html.unescape(s).replace("\u00a0", " ")
+    lines = [re.sub(r"\s+", " ", ln).strip() for ln in s.splitlines()]
+    return "\n".join(ln for ln in lines if ln).strip()
+
+
+def extract_img_paths(raw: str) -> List[str]:
+    paths = []
+    for m in re.finditer(r'<img[^>]+src="([^"]+)"', raw, flags=re.I):
+        src = m.group(1)
+        idx = src.find("90-图片/")
+        if idx >= 0:
+            p = src[idx:]
+            if "公式图/" not in p:
+                paths.append(p)
+    return paths
+
+
+def parse_frontmatter(md: str) -> dict:
+    meta = {}
+    m = re.match(r"^---\s*\n(.*?)\n---", md, flags=re.S)
+    if not m:
+        return meta
+    for line in m.group(1).splitlines():
+        kv = re.match(r'^([^:]+):\s*"?(.*?)"?\s*$', line.strip())
+        if kv:
+            meta[kv.group(1).strip()] = kv.group(2).strip()
+    return meta
+
+
+def extract_section(md: str, heading: str) -> str:
+    pattern = rf"^{re.escape(heading)}\s*\n(.*?)(?=^#{2,3}\s|\Z)"
+    m = re.search(pattern, md, flags=re.M | re.S)
+    return m.group(1).strip() if m else ""
+
+
+def build_clean_explanation(md: str) -> str:
+    parts = []
+    m_fast = re.search(r"\*\*最快解法\*\*[：:]\s*(.+)", md)
+    if m_fast:
+        parts.append("⚡ 最快解法：" + m_fast.group(1).replace("⚡", "").strip())
+    chain = extract_section(md, "## 推理链")
+    if chain:
+        chain_lines = [ln.strip() for ln in chain.splitlines() if ln.strip() and not ln.strip().startswith("**最快解法**")]
+        if chain_lines:
+            parts.append("📌 推理链：\n" + "\n".join(chain_lines[:5]))
+    traps = extract_section(md, "## 易错点")
+    if traps:
+        trap_lines = [ln.strip() for ln in traps.splitlines() if ln.strip()][:2]
+        if trap_lines:
+            parts.append("⚠ 易错点：\n" + "\n".join(trap_lines))
+    if not parts:
+        off = strip_html(extract_section(md, "### 官方解析"))
+        if off:
+            parts.append(off)
+    return "\n\n".join(parts)[:1200]
+
+
+def parse_options(opt_sec: str) -> Tuple[List[str], List[str], int]:
+    """Returns (optionTexts, optionImgRepoPaths, answerIndex)."""
+    texts = []
+    img_paths = []
+    ans_idx = -1
+    for line in opt_sec.splitlines():
+        m = re.match(r"^-\s*([A-D])[\.、]\s*(.*)$", line.strip())
+        if not m:
+            continue
+        letter = m.group(1)
+        body = m.group(2).strip()
+        idx = ord(letter) - ord("A")
+        if "✅" in body:
+            ans_idx = idx
+            body = body.replace("✅", "").strip()
+        imgs = extract_img_paths(body)
+        if imgs:
+            img_paths.append(imgs[0])
+        txt = strip_html(body) or letter
+        texts.append(txt)
+    return texts, img_paths, ans_idx
+
+
+def make_source_tag(meta: dict) -> str:
+    year = meta.get("年份", "")
+    area = meta.get("地区", "")
+    paper = meta.get("试卷", "")
+    if year and area:
+        if "国考" in area or "国家" in paper:
+            return f"{year}国考"
+        return f"{year}{area}省考" if len(area) <= 3 else f"{year}{area}"
+    return paper[:16] if paper else "开源真题"
+
+
+def sample_real_figures(repo_dir: str, all_files: List[str], target: int = 15) -> List[dict]:
+    fig_files = [f for f in all_files if f.startswith("10-真题/判断推理/图形推理/") and f.endswith(".md")]
+    RNG.shuffle(fig_files)
+    # Prioritize recent exams (2021-2026) first, then older
+    picked = []
+    tried = 0
+    for f in fig_files:
+        if len(picked) >= target or tried > 260:
+            break
+        tried += 1
+        md = git_show_text(repo_dir, f)
+        if not md or "[!warning] 疑点" in md:
+            continue
+        meta = parse_frontmatter(md)
+        year_str = meta.get("年份", "0")
+        year = int(year_str) if year_str.isdigit() else 0
+        if tried < 120 and year < 2021:
+            continue
+        stem_sec = extract_section(md, "### 题干")
+        opt_sec = extract_section(md, "### 选项")
+        stem_imgs = extract_img_paths(stem_sec)
+        opt_texts, opt_imgs, ans_idx = parse_options(opt_sec)
+        if not stem_imgs or len(opt_texts) != 4 or ans_idx < 0:
+            continue
+
+        # Export stem image(s) + optional 4 option images
+        idx_num = len(picked) + 1
+        exported_stem = []
+        for j, ip in enumerate(stem_imgs[:2]):
+            ext = Path(ip).suffix or ".png"
+            url = git_export_image(repo_dir, ip, f"fig_{idx_num:02d}_s{j}{ext}")
+            if url:
+                exported_stem.append(url)
+        if not exported_stem:
+            continue
+
+        exported_opts = []
+        if len(opt_imgs) == 4:
+            for j, ip in enumerate(opt_imgs):
+                ext = Path(ip).suffix or ".png"
+                url = git_export_image(repo_dir, ip, f"fig_{idx_num:02d}_o{j}{ext}")
+                if url:
+                    exported_opts.append(url)
+            if len(exported_opts) != 4:
+                continue
+
+        rule_raw = meta.get("考点", "图形推理").replace("图形推理 / ", "").strip()
+        stem_txt = strip_html(stem_sec) or "请从所给的四个选项中，选择最合适的一个填入问号处，使之呈现一定的规律性："
+        picked.append({
+            "isRealExam": True,
+            "qid": meta.get("qid", f"fig-{idx_num}"),
+            "source": make_source_tag(meta),
+            "difficulty": f"真题 · {make_source_tag(meta)}",
+            "ruleTitle": rule_raw[:48],
+            "stemText": stem_txt,
+            "imageUrls": exported_stem,
+            "optionTexts": opt_texts,
+            "optionImageUrls": exported_opts,
+            "answerIndex": ans_idx,
+            "explanation": build_clean_explanation(md),
+        })
+    return picked
+
+
+def sample_real_math(repo_dir: str, all_files: List[str], target: int = 15) -> List[dict]:
+    cats = ["增长", "比重", "平均数", "倍数", "综合"]
+    by_cat = {
+        c: [f for f in all_files if f.startswith(f"10-真题/资料分析/{c}/") and f.endswith(".md")]
+        for c in cats
+    }
+    for c in cats:
+        RNG.shuffle(by_cat[c])
+    # Round-robin across categories for balanced daily coverage
+    interleaved = []
+    max_len = max((len(v) for v in by_cat.values()), default=0)
+    for i in range(min(max_len, 80)):
+        for c in cats:
+            if i < len(by_cat[c]):
+                interleaved.append((c, by_cat[c][i]))
+
+    picked = []
+    tried = 0
+    for cat, f in interleaved:
+        if len(picked) >= target or tried > 260:
+            break
+        tried += 1
+        md = git_show_text(repo_dir, f)
+        if not md or "[!warning] 疑点" in md:
+            continue
+        meta = parse_frontmatter(md)
+        year_str = meta.get("年份", "0")
+        year = int(year_str) if year_str.isdigit() else 0
+        if tried < 120 and year < 2021:
+            continue
+        stem_sec = extract_section(md, "### 题干")
+        opt_sec = extract_section(md, "### 选项")
+        mat_sec = extract_section(md, "### 给定材料")
+        opt_texts, opt_imgs, ans_idx = parse_options(opt_sec)
+        # Prefer clean text-option questions for crisp mobile/tablet UX
+        if opt_imgs or len(opt_texts) != 4 or ans_idx < 0:
+            continue
+        mat_text = strip_html(mat_sec)
+        mat_imgs = extract_img_paths(mat_sec)
+        if not mat_text and not mat_imgs:
+            continue
+        if len(mat_text) > 1400:
+            continue  # Skip overly giant essays so daily speed-math stays snappy
+
+        idx_num = len(picked) + 1
+        exported_mat = []
+        for j, ip in enumerate(mat_imgs[:2]):
+            ext = Path(ip).suffix or ".png"
+            url = git_export_image(repo_dir, ip, f"math_{idx_num:02d}_m{j}{ext}")
+            if url:
+                exported_mat.append(url)
+
+        kp = meta.get("考点", f"资料分析/{cat}")
+        kp_short = kp.split(" / ")[-1][:36] if " / " in kp else kp[:36]
+        picked.append({
+            "isRealExam": True,
+            "qid": meta.get("qid", f"math-{idx_num}"),
+            "source": make_source_tag(meta),
+            "typeName": f"{make_source_tag(meta)} · {cat}",
+            "knowledgePoint": kp_short,
+            "materialText": mat_text,
+            "materialImageUrls": exported_mat,
+            "expression": mat_text[:280] + ("…" if len(mat_text) > 280 else ""),
+            "prompt": strip_html(stem_sec),
+            "options": opt_texts,
+            "answerIndex": ans_idx,
+            "trickExplanation": build_clean_explanation(md),
+        })
+    return picked
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--repo", default="", help="Path to cloned ERRRC/kaogongzhentizhengliu repo")
+    args = parser.parse_args()
+
+    # Clean previous day's mirrored images so repo size stays small (~3-5 MB)
+    if DAILY_IMGS_DIR.exists():
+        shutil.rmtree(DAILY_IMGS_DIR)
+    DAILY_IMGS_DIR.mkdir(parents=True, exist_ok=True)
+
+    # 1. Pure speed-math drills (15 Qs)
     order = list(range(10)) + RNG.sample([0, 1, 2, 3, 4, 5, 6], 5)
     RNG.shuffle(order)
-    items = [gen_math_item(k) for k in order]
+    pure_math_items = [gen_math_item(k) for k in order]
+
+    real_math_items = []
+    real_fig_items = []
+    if args.repo and Path(args.repo).exists():
+        all_files = git_ls_tree(args.repo)
+        print(f"Indexed {len(all_files)} files from {args.repo}")
+        real_fig_items = sample_real_figures(args.repo, all_files, 15)
+        real_math_items = sample_real_math(args.repo, all_files, 15)
+        print(f"Sampled {len(real_fig_items)} real figure Qs & {len(real_math_items)} real math Qs")
+
     Path("daily_math.json").write_text(
-        json.dumps({"updatedAt": TODAY, "count": len(items), "items": items}, ensure_ascii=False, indent=2),
+        json.dumps({
+            "updatedAt": TODAY,
+            "sourceRepo": "ERRRC/kaogongzhentizhengliu",
+            "count": len(pure_math_items),
+            "items": pure_math_items,
+            "realCount": len(real_math_items),
+            "realItems": real_math_items,
+        }, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
-    print(f"Generated daily_math.json ({len(items)} items) for {TODAY}")
-
-
-# ==================== 2. DAILY FIGURE (15 Qs / 14 RULES) ====================
-# Rule kinds match DailyFigureEngine.kt:
-# 10=4x4差异平移, 11=3x3黑白运算, 12=一笔画/笔画数, 13=去同存异+旋转90,
-# 14=曲直交点, 15=对称轴+黑点复合, 16=内外边线差, 17=功能点标最大/最小面,
-# 18=汉字笔画/封闭面, 19=字母对称/曲直, 20=部分数(连体块), 21=六面体相对面
-HANZI_FACES = [
-    ("中", 2), ("日", 2), ("田", 4), ("目", 3), ("品", 3), ("昌", 4), ("晶", 6), ("回", 2), ("国", 2), ("白", 2),
-    ("一", 0), ("二", 0), ("三", 0), ("十", 0), ("大", 0), ("人", 0), ("木", 0), ("口", 1), ("月", 2), ("用", 4)
-]
-HANZI_STROKES = [
-    ("丁", 2), ("工", 3), ("王", 4), ("正", 5), ("安", 6), ("走", 7), ("国", 8), ("春", 9)
-]
-ALPHA_SYM = {
-    "vert": ["A", "M", "T", "U", "V", "W", "Y"],
-    "horiz": ["B", "C", "D", "E", "K"],
-    "both": ["H", "I", "O", "X"],
-    "none": ["F", "G", "J", "L", "P", "Q", "R"],
-}
-
-
-def build_daily_figure():
-    # Generate 15 structured specs that DailyFigureEngine.kt renders natively at crisp vector DPI
-    # Plus supports optional `imageUrl` for future custom image questions!
-    rule_pool = [18, 19, 20, 21, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
-    RNG.shuffle(rule_pool)
-    items = []
-    for kind in rule_pool:
-        if kind == 18:  # 汉字笔画递增
-            start = RNG.randint(0, 2)
-            seq = HANZI_STROKES[start:start + 4]
-            ans = HANZI_STROKES[start + 4]
-            d_pool = [x for x in HANZI_STROKES if x[1] != ans[1]]
-            cands = [(ans, True)] + [(x, False) for x in RNG.sample(d_pool, 3)]
-            RNG.shuffle(cands)
-            items.append({
-                "difficulty": "四海进阶",
-                "ruleTitle": "汉字图推 · 汉字笔画数递增",
-                "isTwoGroup": False,
-                "stem": [{"kind": 18, "a": ord(x[0]), "b": x[1], "c": 0} for x in seq],
-                "options": [{"kind": 18, "a": ord(x[0][0]), "b": x[0][1], "c": 0} for x in cands],
-                "answerIndex": next(i for i, x in enumerate(cands) if x[1]),
-                "explanation": f"汉字图形优先考虑封闭面、部分数与笔画数！题干汉字笔画数依次为 {','.join(str(x[1]) for x in seq)} 画，递增 1 画，故问号处选 {ans[1]} 画汉字「{ans[0]}」。"
-            })
-        elif kind == 19:  # 字母对称性（仅竖轴对称）
-            stem_chars = RNG.sample(ALPHA_SYM["vert"], 4)
-            ans_char = [c for c in ALPHA_SYM["vert"] if c not in stem_chars][0]
-            dist = RNG.sample(ALPHA_SYM["horiz"] + ALPHA_SYM["none"], 3)
-            cands = [(ans_char, True)] + [(x, False) for x in dist]
-            RNG.shuffle(cands)
-            items.append({
-                "difficulty": "四海进阶",
-                "ruleTitle": "字母图推 · 仅竖轴对称",
-                "isTwoGroup": False,
-                "stem": [{"kind": 19, "a": ord(ch), "b": 0, "c": 0} for ch in stem_chars],
-                "options": [{"kind": 19, "a": ord(x[0]), "b": 0, "c": 0} for x in cands],
-                "answerIndex": next(i for i, x in enumerate(cands) if x[1]),
-                "explanation": f"字母类图推高频考对称性、曲直性与开闭性！题干字母（{','.join(stem_chars)}）均为【仅有一条竖直对称轴】的图形，故问号处选「{ans_char}」。"
-            })
-        elif kind == 20:  # 部分数递增 (1,2,3,4 -> 5个独立连体部分)
-            stem = [{"kind": 20, "a": n, "b": RNG.randint(0, 3), "c": 0} for n in range(1, 5)]
-            cands = [(5, True)] + [(n, False) for n in RNG.sample([1, 2, 3, 4, 6], 3)]
-            RNG.shuffle(cands)
-            items.append({
-                "difficulty": "四海进阶",
-                "ruleTitle": "国考高频 · 图形部分数递增",
-                "isTwoGroup": False,
-                "stem": stem,
-                "options": [{"kind": 20, "a": x[0], "b": RNG.randint(0, 3), "c": 0} for x in cands],
-                "answerIndex": next(i for i, x in enumerate(cands) if x[1]),
-                "explanation": "图形出现多个分离黑块/独立元素时优先数【部分数】（连在一起算1部分）！题干部分数依次为 1、2、3、4，故问号处选 5 个独立部分。"
-            })
-        elif kind == 21:  # 六面体相对面排错（给出展开图与唯一可折叠项）
-            # a = unfolded net variant (0..2), b = 1(valid) or 0(invalid opposite faces adjacent)
-            net_v = RNG.randint(0, 2)
-            cands = [(1, True), (0, False), (2, False), (3, False)]
-            RNG.shuffle(cands)
-            items.append({
-                "difficulty": "国考地狱",
-                "ruleTitle": "空间重构 · 六面体相对面排错",
-                "isTwoGroup": False,
-                "stem": [{"kind": 21, "a": net_v, "b": 99, "c": 0}],
-                "options": [{"kind": 21, "a": net_v, "b": x[0], "c": 0} for x in cands],
-                "answerIndex": next(i for i, x in enumerate(cands) if x[1]),
-                "explanation": "六面体折纸盒先用【相对面秒杀法】：“同行/同列相隔一格”或“Z字两端”互为相对面，立体图中相对面绝不能同时出现！据此可直接排除3个错误选项。"
-            })
-        else:
-            # Tell app to generate fresh high-difficulty instance of rule `kind` seeded by TODAY
-            items.append({
-                "difficulty": "四海进阶",
-                "ruleTitle": f"云端今日特训 · 规则#{kind}",
-                "isTwoGroup": kind in (11, 13),
-                "dynamicRule": kind,
-                "seed": f"{TODAY}-{kind}-{RNG.randint(100,999)}"
-            })
 
     Path("daily_figure.json").write_text(
-        json.dumps({"updatedAt": TODAY, "count": len(items), "items": items}, ensure_ascii=False, indent=2),
+        json.dumps({
+            "updatedAt": TODAY,
+            "sourceRepo": "ERRRC/kaogongzhentizhengliu",
+            "count": len(real_fig_items),
+            "items": real_fig_items,
+        }, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
-    print(f"Generated daily_figure.json ({len(items)} items) for {TODAY}")
+    img_count = len(list(DAILY_IMGS_DIR.glob("*")))
+    print(f"Done for {TODAY}: {len(real_fig_items)} real figures, {len(real_math_items)} real math, {img_count} images.")
 
 
 if __name__ == "__main__":
-    build_daily_math()
-    build_daily_figure()
+    main()
