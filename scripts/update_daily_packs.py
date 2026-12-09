@@ -238,8 +238,9 @@ def parse_frontmatter(md: str) -> dict:
 
 
 def extract_section(md: str, heading: str) -> str:
-    pattern = rf"^{re.escape(heading)}\s*\n(.*?)(?=^#{2,3}\s|\Z)"
-    m = re.search(pattern, md, flags=re.M | re.S)
+    md_norm = md.replace("\r\n", "\n")
+    pattern = rf"^{re.escape(heading)}[ \t]*\n(.*?)(?=^#{{2,3}}[ \t]+|\Z)"
+    m = re.search(pattern, md_norm, flags=re.M | re.S)
     return m.group(1).strip() if m else ""
 
 
@@ -346,7 +347,10 @@ def sample_real_figures(repo_dir: str, all_files: List[str], target: int = 15) -
                 continue
 
         rule_raw = meta.get("考点", "图形推理").replace("图形推理 / ", "").strip()
+        # Safety check: never allow markdown headings or answer marks to leak into stem/prompt
         stem_txt = strip_html(stem_sec) or "请从所给的四个选项中，选择最合适的一个填入问号处，使之呈现一定的规律性："
+        if "###" in stem_txt or "✅" in stem_txt:
+            continue
         picked.append({
             "isRealExam": True,
             "qid": meta.get("qid", f"fig-{idx_num}"),
@@ -415,6 +419,9 @@ def sample_real_math(repo_dir: str, all_files: List[str], target: int = 15) -> L
             if url:
                 exported_mat.append(url)
 
+        prompt_txt = strip_html(stem_sec)
+        if not prompt_txt or "###" in prompt_txt or "✅" in prompt_txt:
+            continue
         kp = meta.get("考点", f"资料分析/{cat}")
         kp_short = kp.split(" / ")[-1][:36] if " / " in kp else kp[:36]
         picked.append({
@@ -426,7 +433,7 @@ def sample_real_math(repo_dir: str, all_files: List[str], target: int = 15) -> L
             "materialText": mat_text,
             "materialImageUrls": exported_mat,
             "expression": mat_text[:280] + ("…" if len(mat_text) > 280 else ""),
-            "prompt": strip_html(stem_sec),
+            "prompt": prompt_txt,
             "options": opt_texts,
             "answerIndex": ans_idx,
             "trickExplanation": build_clean_explanation(md),
