@@ -1,11 +1,11 @@
 /**
- * Mengshua StylusEngine v3.3.1 — Pro-Grade Anti-Mis-Touch & Anti-Stroke-Break Canvas Engine
- * Fixes:
- * 1. Stylus Preemption: pen pointerdown immediately rolls back any accidental palm touch stroke.
- * 2. 900ms Stylus Cooldown: pen hover / move / lift blocks all palm touches for 900ms.
- * 3. Palm Geometry Filter: rejects wide contact areas (width > 24 || height > 24).
- * 4. Zero Chinese Short-Stroke Loss: pen strokes are NEVER aborted as tap clicks; pointercancel commits pen strokes.
- * 5. Independent Pen & Highlighter widths/colors with crisp non-muddying rendering.
+ * Mengshua StylusEngine v3.4.0 — Seamless "笔写 + 指点" (Stylus Write + Finger Tap/Scroll) Engine
+ * - Default mode ('smart'):
+ *     * Stylus (pointerType === 'pen'): draws IMMEDIATELY anywhere with ZERO mode switching!
+ *     * Finger (pointerType === 'touch'): clicks options & scrolls natively (100% passthrough)!
+ *     * Palm: blocked via 850ms stylus hover/draw/lift cooldown + contact area filter (width/height > 24px).
+ *     * Zero stroke breaking: pen strokes never aborted as taps, pointercancel commits pen strokes.
+ * - Optional mode ('all-draw'): allows mouse / single-finger drawing when no stylus is used.
  */
 (function (global) {
   'use strict';
@@ -14,14 +14,14 @@
     constructor(opts) {
       this.baseCanvas = opts.baseCanvas;
       this.liveCanvas = opts.liveCanvas;
-      this.scrollEl = opts.scrollEl || null;       // null => fixed-viewport board (e.g. scratchpad / figure overlay)
+      this.scrollEl = opts.scrollEl || null;       // null => dedicated box (scratchpad / figure overlay)
       this.guardEl = opts.guardEl || this.liveCanvas;
       this.onStrokeChange = opts.onStrokeChange || (() => {});
 
       this.baseCtx = this.baseCanvas.getContext('2d');
       this.liveCtx = this.liveCanvas.getContext('2d');
 
-      this.mode = opts.initialMode || 'pen-only';  // 'pen-only' (🛡️防误触) | 'finger-and-pen' (✍️全手写) | 'read' (📖仅浏览)
+      this.mode = opts.initialMode || 'smart';     // 'smart' (✨笔写+指点) | 'all-draw' (✍️鼠标/单指画) | 'off'
       this.tool = 'pen';                           // 'pen' | 'highlighter' | 'eraser'
       this.penColor = opts.penColor || '#DC2626';
       this.hlColor = opts.hlColor || '#FACC15';
@@ -42,12 +42,13 @@
       this.liveDirty = false;
       this.rafId = 0;
 
-      // Two-finger scroll support in finger-and-pen mode
+      // Two-finger scroll support in all-draw mode
       this.activeTouches = new Map();
       this.twoFingerScrolling = false;
       this.lastTwoFingerMid = null;
 
       this._bindEvents();
+      this.setMode(this.mode);
       this.resize();
     }
 
@@ -73,9 +74,10 @@
 
     setMode(mode) {
       this.mode = mode;
-      const interactive = (mode === 'finger-and-pen');
-      this.liveCanvas.style.pointerEvents = interactive ? 'auto' : 'none';
-      this.liveCanvas.style.touchAction = interactive ? 'none' : 'pan-y';
+      // In 'smart' mode, keep canvas pointer-events:none so finger clicks & scrolling pass 100% natively!
+      const captureOverlay = (mode === 'all-draw');
+      this.liveCanvas.style.pointerEvents = captureOverlay ? 'auto' : 'none';
+      this.liveCanvas.style.touchAction = captureOverlay ? 'none' : 'auto';
     }
 
     _scrollOffset() {
@@ -88,25 +90,21 @@
       const { sx, sy } = this._scrollOffset();
       return {
         x: (ev.clientX - this.rect.left) + sx,
-        y: (ev.clientY - this.rect.top) + sy,
-        p: (typeof ev.pressure === 'number' && ev.pressure > 0 && ev.pressure <= 1) ? ev.pressure : 0.5
+        y: (ev.clientY - this.rect.top) + sy
       };
     }
 
     _isPalmTouch(ev) {
       if (ev.pointerType !== 'touch') return false;
       const now = performance.now();
-      // 900ms hard cooldown after any stylus hover/draw/lift
-      if (now - this.lastPenTime < 900) return true;
-      // Wide contact geometry => palm or heel of hand
+      if (now - this.lastPenTime < 850) return true;
       if ((ev.width && ev.width > 24) || (ev.height && ev.height > 24)) return true;
-      // Bezel grip guard (within 10px of left/right viewport edge)
       if (ev.clientX < 10 || ev.clientX > window.innerWidth - 10) return true;
       return false;
     }
 
     _cloneStrokes(arr) {
-      return arr.map(s => ({ ...s, pts: s.pts.map(p => ({ x: p.x, y: p.y, p: p.p })) }));
+      return arr.map(s => ({ ...s, pts: s.pts.map(p => ({ x: p.x, y: p.y })) }));
     }
 
     _pushUndo() {
@@ -196,7 +194,6 @@
       this.baseCtx.clearRect(0, 0, this.rect.width, this.rect.height);
       if (!this.strokes.length) return;
       const { sx, sy } = this._scrollOffset();
-      // Draw highlighters first, then ink strokes on top so pen ink stays crisp
       for (const s of this.strokes) if (s.hl) this._drawStroke(this.baseCtx, s, sx, sy);
       for (const s of this.strokes) if (!s.hl) this._drawStroke(this.baseCtx, s, sx, sy);
     }
@@ -269,15 +266,15 @@
     }
 
     _canDrawPointer(e) {
-      if (this.mode === 'read') return false;
+      if (this.mode === 'off') return false;
       if (e.target && e.target.closest && e.target.closest('button, input, select, textarea, a, .stage-tabs, .no-draw')) return false;
       if (e.pointerType === 'pen') return true;
       if (e.pointerType === 'mouse') {
-        if (this.mode === 'pen-only' && !this.scrollEl) return e.button === 0; // Allow mouse on scratchpads/figures
-        return (this.mode === 'finger-and-pen' || !this.scrollEl) && e.button === 0;
+        // Dedicated scratchpads/figure boxes allow mouse directly; full page only in 'all-draw'
+        return (this.mode === 'all-draw' || !this.scrollEl) && e.button === 0;
       }
       if (e.pointerType === 'touch') {
-        if (this.mode !== 'finger-and-pen') return false;
+        if (this.mode !== 'all-draw') return false; // In 'smart' mode, finger passes through to click/scroll!
         if (this._isPalmTouch(e)) return false;
         return e.isPrimary;
       }
@@ -287,37 +284,46 @@
     _bindEvents() {
       const target = this.guardEl;
 
-      // Suppress iOS Safari / Android Chrome native scroll & text-selection while stylus is active or hovering
+      // Suppress iOS/Android native scroll & text selection ONLY for stylus or resting palm (never normal finger!)
       const touchGuard = (e) => {
+        if (this.mode === 'off') return;
         if (e.target && e.target.closest && e.target.closest('button, input, select, textarea, a, .stage-tabs, .no-draw')) return;
         const now = performance.now();
-        const hasStylus = Array.from(e.touches || []).some(t => t.touchType === 'stylus');
+        const touches = Array.from(e.touches || []);
+        const hasStylus = touches.some(t => t.touchType === 'stylus');
+        const hasPalm = touches.some(t => (t.radiusX && t.radiusX > 16) || (t.radiusY && t.radiusY > 16));
         if (hasStylus) this.lastPenTime = now;
-        if (hasStylus || (now - this.lastPenTime < 900) || this.mode === 'finger-and-pen') {
+        // Block ONLY stylus, palm during 850ms cooldown, or when explicitly in 'all-draw'
+        if (hasStylus || (now - this.lastPenTime < 850) || (hasPalm && this.mode === 'smart') || this.mode === 'all-draw') {
           if (e.cancelable) e.preventDefault();
         }
       };
       target.addEventListener('touchstart', touchGuard, { capture: true, passive: false });
       target.addEventListener('touchmove', touchGuard, { capture: true, passive: false });
 
-      // Track stylus hover to activate palm rejection BEFORE pen tip even touches glass!
+      // Track stylus hover to engage palm protection BEFORE pen touches screen
       target.addEventListener('pointermove', (e) => {
-        if (e.pointerType === 'pen') {
-          this.lastPenTime = performance.now();
-        }
+        if (e.pointerType === 'pen') this.lastPenTime = performance.now();
       }, { capture: true, passive: true });
 
       target.addEventListener('pointerdown', (e) => {
+        if (this.mode === 'off') return;
         if (e.pointerType === 'pen') {
           this.lastPenTime = performance.now();
-          // STYLUS PREEMPTION: if a palm touch started < 400ms ago, cancel palm dot & hand control to pen!
           if (this.activeStroke && this.activePointerType === 'touch') {
             this._abortActiveStroke();
           }
+        } else if (e.pointerType === 'touch' && this.mode === 'smart') {
+          // Block resting palm from mis-clicking options while pen is active/hovered; allow normal finger clicks!
+          if (this._isPalmTouch(e)) {
+            if (e.cancelable) e.preventDefault();
+            e.stopPropagation();
+          }
+          return;
         }
 
-        // Two-finger scroll in finger-and-pen mode
-        if (this.mode === 'finger-and-pen' && e.pointerType === 'touch' && this.scrollEl) {
+        // Two-finger scroll in all-draw mode
+        if (this.mode === 'all-draw' && e.pointerType === 'touch' && this.scrollEl) {
           if (!this._isPalmTouch(e)) {
             this.activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
             if (this.activeTouches.size >= 2) {
@@ -401,7 +407,6 @@
         for (const ev of events) {
           const p = this._toDocPt(ev);
           const last = this.activeStroke.pts[this.activeStroke.pts.length - 1];
-          // 0.6px threshold preserves tiny Chinese dots & hooks without lag
           if (!last || Math.hypot(p.x - last.x, p.y - last.y) >= 0.6) {
             this.activeStroke.pts.push(p);
             added = true;
@@ -424,7 +429,6 @@
         }
         if (!this.activeStroke || e.pointerId !== this.activePointerId) return;
         try { this.liveCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
-        // On pointercancel, STILL commit pen strokes so writing never vanishes mid-character!
         if (e.type === 'pointercancel' && this.activePointerType === 'touch' && (!this.activeStroke.pts || this.activeStroke.pts.length < 4)) {
           this._abortActiveStroke();
         } else {

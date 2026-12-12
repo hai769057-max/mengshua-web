@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         盟刷 - 粉笔刷题手写与笔记增强（痞帅·高盟）
 // @namespace    https://github.com/hai769057-max/mengshua
-// @version      3.3.1
-// @description  在粉笔官网网页直接叠加「盟刷」工具栏（v3.3.1 专业防误触防断触同步版）：顶栏痞帅·高盟水印、笔优先抢占+900ms悬停掌触屏蔽+中文短笔画零断触、独立细笔/荧光笔粗细滑块、荧光笔不发黑渲染、一键框选分批截取错题导出A4 PDF、直达每日三练（开源真题）
+// @version      3.4.0
+// @description  在粉笔官网网页直接叠加「盟刷」工具栏（v3.4.0 笔写+指点免切换 & 会话保活版）：手写笔直接写+手指直接点选项滑屏无需来回切换、850ms悬停掌触屏蔽、中文短笔画零断触、每10分钟自动静默保活减少掉登录、独立细笔/荧光笔粗细滑块、一键框选截错题导出A4 PDF
 // @author       高盟
 // @match        https://*.fenbi.com/*
 // @match        http://*.fenbi.com/*
@@ -28,8 +28,8 @@
 
   // -------------------- State --------------------
   const state = {
-    drawMode: false,      // false = 📖答题中; true = ✏️勾画中
-    penOnlyGuard: true,   // 🛡️ true = 仅手写笔/鼠标可画，手掌与手指绝不误触！
+    drawMode: false,      // false = ✨笔写+指点（免切换：手写笔直接写，手指直接点选项/滑屏！）; true = ✍️鼠标/单指画
+    penOnlyGuard: true,
     tool: 'pen',          // 'pen' | 'highlighter' | 'eraser'
     penColor: '#DC2626',
     hlColor: '#FACC15',
@@ -146,7 +146,7 @@
       position: fixed; inset: 0; width: 100%; height: 100%;
       z-index: 2147483630; pointer-events: none; background: transparent;
     }
-    #ms-canvas-live { z-index: 2147483631; display: none; }
+    #ms-canvas-live { z-index: 2147483631; display: block; pointer-events: none; }
     #ms-canvas-live.draw-active { display: block; pointer-events: auto; touch-action: none; cursor: crosshair; }
 
     #ms-quick-dock {
@@ -357,11 +357,10 @@
         <span class="ms-wm-txt">痞帅 · 高盟</span>
         <span class="ms-wm-txt">痞帅 · 高盟</span>
       </div>
-      <span class="ms-btn brand">盟刷 v3.3</span>
+      <span class="ms-btn brand">盟刷 v3.4</span>
       <button class="ms-btn" id="ms-home">首页</button>
       <a class="ms-btn snip" href="https://hai769057-max.github.io/mengshua-web/" target="_blank" rel="noopener" style="text-decoration:none;">📰每日三练</a>
-      <button class="ms-btn active" id="ms-mode">📖答题中</button>
-      <button class="ms-btn snip" id="ms-palm-btn" title="仅手写笔可画，手掌放屏幕绝不误触">🛡️仅笔防误触</button>
+      <button class="ms-btn snip" id="ms-mode" title="默认手写笔直接写、手指直接点选项滑屏，无需切换！">✨笔写+指点</button>
       <button class="ms-btn draw" id="ms-pen">✏️细笔</button>
       <button class="ms-btn" id="ms-hltool">荧光</button>
       <button class="ms-btn" id="ms-eraser">橡皮</button>
@@ -649,23 +648,57 @@
     else window.scrollBy(e.deltaX, e.deltaY);
   }, { passive: false });
 
-  // Suppress iOS/Android native scroll & text selection during stylus hover or draw
-  canvas.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
-  canvas.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  // -------------------- v3.4.0 Seamless "笔写+指点" (Zero Mode Switching!) + Session Keep-Alive --------------------
+  function isInMengshuaUI(el) {
+    return !!(el && el.closest && el.closest('#ms-topbar, #ms-quick-dock, #ms-notes-panel, #ms-wrong-panel, #ms-hl-menu, #ms-modal-bg, #ms-snip-overlay, #ms-float-restore'));
+  }
 
-  canvas.addEventListener('pointerdown', (e) => {
-    if (!state.drawMode) return;
+  // Only suppress native scroll/selection for stylus or resting palm during 850ms cooldown (never normal finger!)
+  window.addEventListener('touchstart', (e) => {
+    if (isInMengshuaUI(e.target)) return;
+    const touches = Array.from(e.touches || []);
+    const hasStylus = touches.some((t) => t.touchType === 'stylus');
+    const hasPalm = touches.some((t) => (t.radiusX && t.radiusX > 16) || (t.radiusY && t.radiusY > 16));
+    if (hasStylus) lastPenTime = performance.now();
+    if (hasStylus || (performance.now() - lastPenTime < 850) || hasPalm || state.drawMode) {
+      if (e.cancelable) e.preventDefault();
+    }
+  }, { capture: true, passive: false });
+
+  window.addEventListener('touchmove', (e) => {
+    if (isInMengshuaUI(e.target)) return;
+    const touches = Array.from(e.touches || []);
+    const hasStylus = touches.some((t) => t.touchType === 'stylus');
+    if (hasStylus) lastPenTime = performance.now();
+    if (hasStylus || (performance.now() - lastPenTime < 850) || state.drawMode) {
+      if (e.cancelable) e.preventDefault();
+    }
+  }, { capture: true, passive: false });
+
+  window.addEventListener('pointerdown', (e) => {
+    if (isInMengshuaUI(e.target)) return;
     if (e.pointerType === 'pen') {
       lastPenTime = performance.now();
-      // Stylus preemption: abort any accidental palm touch stroke immediately
       if (activeStroke && activePointerType === 'touch') {
         if (!activeStroke.erasing && state.undoStack.length) state.undoStack.pop();
         activeStroke = null; activePointerId = null; activePointerType = null;
         ctx.clearRect(0, 0, canvasRect.width, canvasRect.height);
       }
+    } else if (!state.drawMode) {
+      // In default "✨笔写+指点" mode:
+      // - Normal finger taps/scrolls pass 100% natively to Fenbi options & buttons!
+      // - Only resting palm during 850ms pen cooldown or huge contact area is blocked.
+      if (e.pointerType === 'touch' && ((performance.now() - lastPenTime < 850) || (e.width && e.width > 24) || (e.height && e.height > 24))) {
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+      }
+      return;
+    } else {
+      // In "✍️鼠标/单指画" mode: mouse or primary finger draws; palm still rejected
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.pointerType === 'touch' && ((performance.now() - lastPenTime < 850) || (e.width && e.width > 24) || (e.height && e.height > 24))) return;
     }
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if (isPalmTouch(e)) return;
+
     if (activePointerId !== null && activePointerId !== e.pointerId) return;
 
     canvasRect = canvas.getBoundingClientRect();
@@ -673,6 +706,7 @@
     activePointerType = e.pointerType;
     try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
     if (e.cancelable) e.preventDefault();
+    e.stopPropagation();
 
     const pt = toDocPoint(e);
     const useEraser = (state.tool === 'eraser' || e.button === 5 || (e.buttons & 32) === 32);
@@ -691,9 +725,9 @@
       };
       redrawLiveCanvas();
     }
-  });
+  }, { capture: true, passive: false });
 
-  canvas.addEventListener('pointermove', (e) => {
+  window.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'pen') lastPenTime = performance.now();
     if (!activeStroke || e.pointerId !== activePointerId) return;
     if (e.cancelable) e.preventDefault();
@@ -716,13 +750,12 @@
       }
     }
     if (added) scheduleLiveFlush();
-  });
+  }, { capture: true, passive: false });
 
   function finishStroke(e) {
     if (e.pointerType === 'pen') lastPenTime = performance.now();
     if (!activeStroke || e.pointerId !== activePointerId) return;
     try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
-    // Commit pen strokes even on pointercancel so Chinese strokes never break/vanish!
     if (!activeStroke.erasing && activeStroke.pts && activeStroke.pts.length) {
       state.strokes.push(activeStroke);
       const sx = window.scrollX || 0;
@@ -735,8 +768,20 @@
     erasedInGesture = false;
     ctx.clearRect(0, 0, canvasRect.width, canvasRect.height);
   }
-  canvas.addEventListener('pointerup', finishStroke);
-  canvas.addEventListener('pointercancel', finishStroke);
+  window.addEventListener('pointerup', finishStroke, true);
+  window.addEventListener('pointercancel', finishStroke, true);
+
+  // Silent same-origin session keep-alive every 10 minutes so Fenbi login doesn't expire while studying
+  function pingFenbiSession() {
+    if (document.visibilityState === 'hidden') return;
+    try {
+      fetch(location.origin + '/page/home', { credentials: 'include', cache: 'no-store' }).catch(() => {});
+    } catch (_) {}
+  }
+  setInterval(pingFenbiSession, 10 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') pingFenbiSession();
+  });
 
   window.addEventListener('resize', resizeCanvas);
   let scrollRaf = false;
@@ -758,16 +803,16 @@
     dockEr.className = 'ms-dock-btn' + (state.tool === 'eraser' && state.drawMode ? ' mode-draw' : '');
 
     if (state.drawMode) {
-      modeBtn.textContent = '✏️勾画中';
+      modeBtn.textContent = '✍️鼠标/单指画';
       modeBtn.className = 'ms-btn draw';
-      dockMode.textContent = '📖答';
+      dockMode.textContent = '✨免切';
       dockMode.className = 'ms-dock-btn mode-draw';
       canvas.classList.add('draw-active');
       modeBadge.style.display = 'block';
     } else {
-      modeBtn.textContent = '📖答题中';
-      modeBtn.className = 'ms-btn active';
-      dockMode.textContent = '✏️画';
+      modeBtn.textContent = '✨笔写+指点';
+      modeBtn.className = 'ms-btn snip';
+      dockMode.textContent = '✍️画';
       dockMode.className = 'ms-dock-btn mode-read';
       canvas.classList.remove('draw-active');
       modeBadge.style.display = 'none';
@@ -777,7 +822,7 @@
   function toggleDrawMode(forceState) {
     state.drawMode = (typeof forceState === 'boolean') ? forceState : !state.drawMode;
     refreshToolUI();
-    showToast(state.drawMode ? '已切至【✏️勾画模式】：自由书写与擦除' : '已切至【📖答题模式】：100%原生点击与滑屏');
+    showToast(state.drawMode ? '已切至【✍️鼠标/单指画】：无笔时可直接勾画' : '已切回【✨笔写+指点】：手写笔直接写，手指直接点选项/滑屏！');
   }
 
   document.getElementById('ms-home').onclick = () => { location.href = 'https://www.fenbi.com/page/home'; };
@@ -799,14 +844,13 @@
   };
   document.getElementById('ms-dock-clear').onclick = () => document.getElementById('ms-clear').click();
 
-  document.getElementById('ms-pen').onclick = () => { state.tool = 'pen'; state.drawMode = true; refreshToolUI(); syncPaletteControls(); };
+  document.getElementById('ms-pen').onclick = () => { state.tool = 'pen'; refreshToolUI(); syncPaletteControls(); };
   document.getElementById('ms-hltool').onclick = () => {
     state.tool = 'highlighter';
-    state.drawMode = true;
     refreshToolUI();
     syncPaletteControls();
   };
-  document.getElementById('ms-eraser').onclick = () => { state.tool = 'eraser'; state.drawMode = true; refreshToolUI(); };
+  document.getElementById('ms-eraser').onclick = () => { state.tool = 'eraser'; refreshToolUI(); };
   document.getElementById('ms-undo').onclick = () => {
     if (!state.undoStack.length) { showToast('没有可撤销的笔迹'); return; }
     state.redoStack.push(cloneStrokes(state.strokes));
@@ -853,12 +897,13 @@
     document.querySelectorAll('#ms-palette .ms-dot').forEach((d) => d.classList.toggle('active', d.dataset.color === ac));
   }
 
-  document.getElementById('ms-palm-btn').onclick = (e) => {
-    state.penOnlyGuard = !state.penOnlyGuard;
-    e.target.textContent = state.penOnlyGuard ? '🛡️仅笔防误触' : '✍️允许手指画';
-    e.target.className = 'ms-btn ' + (state.penOnlyGuard ? 'snip' : 'draw');
-    showToast(state.penOnlyGuard ? '已开启【🛡️仅笔防误触】：手掌放屏幕绝不误触' : '已开启【✍️允许手指画】：保留 900ms 悬停防掌触');
-  };
+  const _palmBtn = document.getElementById('ms-palm-btn');
+  if (_palmBtn) {
+    _palmBtn.onclick = (e) => {
+      state.penOnlyGuard = !state.penOnlyGuard;
+      e.target.textContent = state.penOnlyGuard ? '🛡️仅笔防误触' : '✍️允许手指画';
+    };
+  }
 
   document.querySelectorAll('#ms-palette .ms-dot').forEach((btn) => {
     btn.onclick = () => {

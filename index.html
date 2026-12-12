@@ -229,9 +229,9 @@
         <span class="wm-txt">痞帅 · 高盟</span>
         <span class="wm-txt">痞帅 · 高盟</span>
       </div>
-      <span class="btn brand">盟刷 v3.3 · 痞帅高盟</span>
+      <span class="btn brand">盟刷 v3.4 · 痞帅高盟</span>
       <a class="btn primary" href="https://www.fenbi.com/page/home" target="_blank" rel="noopener">🚀 粉笔官网</a>
-      <button class="btn green" id="btnMode" title="点击切换防误触模式">🛡️仅笔防误触</button>
+      <button class="btn green" id="btnMode" title="默认笔写+指点免切换；电脑无笔可切鼠标画">✨笔写+指点</button>
       <button class="btn draw" id="btnPen">✏️细笔</button>
       <button class="btn" id="btnHl">🖍荧光</button>
       <button class="btn" id="btnEraser">橡皮</button>
@@ -373,9 +373,9 @@ A. 405.2 亿元    B. 415.9 亿元    C. 426.8 亿元    D. 438.4 亿元</div>
 <button id="floatRestore">盟刷工具栏</button>
 <div id="toast"></div>
 
-<script src="./stylus-engine.js?v=3.3.1"></script>
-<script src="./wrong-analyzer.js?v=3.3.1"></script>
-<script src="./daily-hub.js?v=3.3.1"></script>
+<script src="./stylus-engine.js?v=3.4.0"></script>
+<script src="./wrong-analyzer.js?v=3.4.0"></script>
+<script src="./daily-hub.js?v=3.4.0"></script>
 <script>
 (function () {
   const WRONG_KEY = 'mengshua_web_wrong_v3';
@@ -415,13 +415,13 @@ A. 405.2 亿元    B. 415.9 亿元    C. 426.8 亿元    D. 438.4 亿元</div>
     toast(`已收入错题集（${item.module || cls.module}）`);
   }
 
-  // -------------------- 1. Main Anti-Mis-Touch Stylus Board --------------------
+  // -------------------- 1. Main Seamless Stylus+Touch Board --------------------
   const board = new window.MengshuaStylusBoard({
     baseCanvas: document.getElementById('baseCanvas'),
     liveCanvas: document.getElementById('drawCanvas'),
     guardEl: document.getElementById('stageCol'),
     scrollEl: document.getElementById('studyScroll'),
-    initialMode: 'pen-only'
+    initialMode: 'smart'
   });
 
   function syncToolbar() {
@@ -436,15 +436,12 @@ A. 405.2 亿元    B. 415.9 亿元    C. 426.8 亿元    D. 438.4 亿元</div>
     document.getElementById('drawCanvas').style.display = showOverlay ? 'block' : 'none';
     badge.style.display = showOverlay ? 'block' : 'none';
 
-    if (board.mode === 'pen-only') {
-      bm.textContent = '🛡️仅笔防误触'; bm.className = 'btn green';
-      badge.textContent = '🛡️ 仅笔防误触：手写笔直接画（悬停屏蔽掌触），手指滑屏零误触';
-    } else if (board.mode === 'finger-and-pen') {
-      bm.textContent = '✍️笔+指手写'; bm.className = 'btn draw';
-      badge.textContent = '✍️ 笔+指手写：笔优先抢占+掌触过滤｜双指滑屏翻页';
+    if (board.mode === 'all-draw') {
+      bm.textContent = '✍️鼠标/单指画'; bm.className = 'btn draw';
+      badge.textContent = '✍️ 鼠标/单指画：无手写笔也能直接画｜双指滑屏翻页';
     } else {
-      bm.textContent = '📖仅浏览'; bm.className = 'btn active';
-      badge.textContent = '📖 仅浏览模式：100%原生点击与滚动';
+      bm.textContent = '✨笔写+指点'; bm.className = 'btn green';
+      badge.textContent = '✨ 笔写+指点（免切换）：手写笔直接写，手指直接点选项/滑屏，手掌防误触';
     }
 
     // Sync independent slider for Pen vs Highlighter
@@ -464,11 +461,10 @@ A. 405.2 亿元    B. 415.9 亿元    C. 426.8 亿元    D. 438.4 亿元</div>
   }
 
   document.getElementById('btnMode').onclick = () => {
-    const order = ['pen-only', 'finger-and-pen', 'read'];
-    const next = order[(order.indexOf(board.mode) + 1) % order.length];
+    const next = board.mode === 'all-draw' ? 'smart' : 'all-draw';
     board.setMode(next);
     syncToolbar();
-    toast(next === 'pen-only' ? '已切至【🛡️仅笔防误触】' : (next === 'finger-and-pen' ? '已切至【✍️笔+指手写】' : '已切至【📖仅浏览】'));
+    toast(next === 'smart' ? '已切回【✨笔写+指点】：笔直接写、手指点选项/滑屏' : '已切至【✍️鼠标/单指画】：无笔时可直接勾画');
   };
   document.getElementById('btnPen').onclick = () => { board.tool = 'pen'; syncToolbar(); };
   document.getElementById('btnHl').onclick = () => { board.tool = 'highlighter'; syncToolbar(); };
@@ -511,7 +507,7 @@ A. 405.2 亿元    B. 415.9 亿元    C. 426.8 亿元    D. 438.4 亿元</div>
     document.getElementById('tabImageMode').className = 'btn' + (tab === 'image' ? ' active' : '');
     document.getElementById('tabTextMode').className = 'btn' + (tab === 'text' ? ' active' : '');
     // Disable main-stage overlay on daily tab so daily hub's own scratchpad & figure canvas handle stylus cleanly
-    board.setMode(tab === 'daily' ? 'read' : (board.mode === 'read' ? 'pen-only' : board.mode));
+    board.setMode(tab === 'daily' ? 'off' : (board.mode === 'off' ? 'smart' : board.mode));
     syncToolbar();
     if (tab !== 'daily') setTimeout(() => board.resize(), 50);
   }

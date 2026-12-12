@@ -240,10 +240,10 @@
       this.root.querySelector('#dhFigPenMode').onclick = (e) => {
         this._ensureFigBoard();
         if (!this.figBoard) return;
-        const next = this.figBoard.mode === 'finger-and-pen' ? 'pen-only' : 'finger-and-pen';
+        const next = this.figBoard.mode === 'all-draw' ? 'smart' : 'all-draw';
         this.figBoard.setMode(next);
-        e.target.textContent = next === 'finger-and-pen' ? '✍️ 笔+指画辅助线' : '🛡️ 仅笔防误触';
-        this.toast(next === 'finger-and-pen' ? '已允许单指/笔直接画辅助线（掌触仍屏蔽）' : '已开启仅手写笔防误触模式');
+        e.target.textContent = next === 'all-draw' ? '✍️ 单指也可画' : '✨ 笔写+指点';
+        this.toast(next === 'all-draw' ? '已允许单指直接画辅助线（掌触仍屏蔽）' : '已切回「✨ 笔写+指点」：笔直接画辅助线，手指点选项/滑屏');
       };
       this.root.querySelector('#dhFigPrev').onclick = () => { if (this.figIdx > 0) { this.figIdx--; this._renderFig(); } };
       this.root.querySelector('#dhFigNext').onclick = () => {
@@ -274,11 +274,10 @@
           liveCanvas: this.root.querySelector('#dhMathLive'),
           guardEl: box,
           scrollEl: null,
-          initialMode: 'finger-and-pen',
+          initialMode: 'smart',
           penColor: '#1D4ED8',
           penWidth: 2.6
         });
-        this.mathBoard.setMode('finger-and-pen');
       } else {
         this.mathBoard.resize();
       }
@@ -293,11 +292,10 @@
           liveCanvas: this.root.querySelector('#dhFigLive'),
           guardEl: box,
           scrollEl: null,
-          initialMode: 'finger-and-pen',
+          initialMode: 'smart',
           penColor: '#DC2626',
           penWidth: 2.8
         });
-        this.figBoard.setMode('finger-and-pen');
       } else {
         this.figBoard.resize();
       }
