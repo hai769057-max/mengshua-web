@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         盟刷 - 粉笔刷题手写与笔记增强（痞帅·高盟）
 // @namespace    https://github.com/hai769057-max/mengshua
-// @version      2.0.0
-// @description  在粉笔官网网页直接叠加「盟刷」工具栏（v2.0.0 分批截错题导出PDF版）：顶栏痞帅·高盟水印、零干扰答题模式、双层低延迟勾画、右侧拇指悬浮钮、一键框选分批截取错题（含文字/原图/手写批注）、左侧错题汇总栏支持自定义命名一键导出A4 PDF、划词高亮与错题笔记
+// @version      3.3.1
+// @description  在粉笔官网网页直接叠加「盟刷」工具栏（v3.3.1 专业防误触防断触同步版）：顶栏痞帅·高盟水印、笔优先抢占+900ms悬停掌触屏蔽+中文短笔画零断触、独立细笔/荧光笔粗细滑块、荧光笔不发黑渲染、一键框选分批截取错题导出A4 PDF、直达每日三练（开源真题）
 // @author       高盟
 // @match        https://*.fenbi.com/*
 // @match        http://*.fenbi.com/*
@@ -28,10 +28,15 @@
 
   // -------------------- State --------------------
   const state = {
-    drawMode: false,      // false = 📖答题模式（零拦截100%原生点击滑屏）; true = ✏️勾画模式（纯画布流畅手写）
+    drawMode: false,      // false = 📖答题中; true = ✏️勾画中
+    penOnlyGuard: true,   // 🛡️ true = 仅手写笔/鼠标可画，手掌与手指绝不误触！
     tool: 'pen',          // 'pen' | 'highlighter' | 'eraser'
+    penColor: '#DC2626',
+    hlColor: '#FACC15',
+    penWidth: 3.2,
+    hlWidth: 22,
     color: '#DC2626',
-    widthLevel: 1,        // 0=细, 1=中, 2=粗
+    widthLevel: 1,
     paletteOpen: false,
     notesOpen: false,
     hiddenBar: false,
@@ -352,15 +357,17 @@
         <span class="ms-wm-txt">痞帅 · 高盟</span>
         <span class="ms-wm-txt">痞帅 · 高盟</span>
       </div>
-      <span class="ms-btn brand">盟刷 · 痞帅高盟</span>
+      <span class="ms-btn brand">盟刷 v3.3</span>
       <button class="ms-btn" id="ms-home">首页</button>
+      <a class="ms-btn snip" href="https://hai769057-max.github.io/mengshua-web/" target="_blank" rel="noopener" style="text-decoration:none;">📰每日三练</a>
       <button class="ms-btn active" id="ms-mode">📖答题中</button>
+      <button class="ms-btn snip" id="ms-palm-btn" title="仅手写笔可画，手掌放屏幕绝不误触">🛡️仅笔防误触</button>
       <button class="ms-btn draw" id="ms-pen">✏️细笔</button>
       <button class="ms-btn" id="ms-hltool">荧光</button>
       <button class="ms-btn" id="ms-eraser">橡皮</button>
       <button class="ms-btn" id="ms-undo">撤销</button>
       <button class="ms-btn danger" id="ms-clear">清屏</button>
-      <button class="ms-btn" id="ms-pal-btn">🎨调色</button>
+      <button class="ms-btn" id="ms-pal-btn">🎨调色/粗细</button>
       <button class="ms-btn" id="ms-hl-btn">🖍划词</button>
       <button class="ms-btn snip" id="ms-snip-btn">📷截错题</button>
       <button class="ms-btn" id="ms-wrong-btn">📚错题集(0)</button>
@@ -368,9 +375,11 @@
       <button class="ms-btn" id="ms-hide-btn">沉浸</button>
     </div>
     <div id="ms-palette">
-      <span style="font-size:12px;color:#92400E;font-weight:700;">笔色:</span>
+      <span id="ms-pal-lbl" style="font-size:12px;color:#92400E;font-weight:700;">细笔色:</span>
       ${COLORS.map((c) => `<button class="ms-dot ${c.hex === state.color ? 'active' : ''}" data-color="${c.hex}" style="background:${c.hex}" title="${c.name}"></button>`).join('')}
-      <button class="ms-btn" id="ms-width-btn">线宽:中</button>
+      <span style="font-size:12px;color:#92400E;font-weight:700;">粗细:</span>
+      <input type="range" id="ms-width-slider" min="1.5" max="12" step="0.5" value="3.2" style="width:92px;accent-color:#D97706;" />
+      <span id="ms-width-val" style="font-size:11.5px;color:#713F12;min-width:34px;">3.2px</span>
       <button class="ms-btn" id="ms-redo">重做</button>
       <button class="ms-btn" id="ms-pal-close">收起</button>
     </div>
@@ -466,11 +475,13 @@
   `;
   document.body.appendChild(modalBg);
 
-  // -------------------- v1.4.0 Rock-Solid Dual-Layer Canvas (ZERO Global Touch Hijacking!) --------------------
-  const baseCtx = baseCanvas.getContext('2d', { desynchronized: true }) || baseCanvas.getContext('2d');
-  const ctx = canvas.getContext('2d', { desynchronized: true }) || canvas.getContext('2d');
+  // -------------------- v3.3.1 Pro Anti-Mis-Touch & Anti-Stroke-Break Dual-Layer Canvas --------------------
+  const baseCtx = baseCanvas.getContext('2d');
+  const ctx = canvas.getContext('2d');
   let activeStroke = null;
   let activePointerId = null;
+  let activePointerType = null;
+  let lastPenTime = 0;
   let erasedInGesture = false;
   let canvasRect = { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
   let liveDirty = false;
@@ -492,9 +503,20 @@
   }
 
   function strokeWidthPx() {
-    if (state.tool === 'highlighter') return [14, 22, 30][state.widthLevel];
+    if (state.tool === 'highlighter') return state.hlWidth;
     if (state.tool === 'eraser') return 24;
-    return [2.2, 3.6, 5.8][state.widthLevel];
+    return state.penWidth;
+  }
+  function activeToolColor() {
+    return state.tool === 'highlighter' ? state.hlColor : state.penColor;
+  }
+  function isPalmTouch(e) {
+    if (e.pointerType !== 'touch') return false;
+    if (state.penOnlyGuard) return true;
+    if (performance.now() - lastPenTime < 900) return true;
+    if ((e.width && e.width > 24) || (e.height && e.height > 24)) return true;
+    if (e.clientX < 10 || e.clientX > window.innerWidth - 10) return true;
+    return false;
   }
 
   function cloneStrokes(list) {
@@ -503,20 +525,22 @@
 
   function pushUndo() {
     state.undoStack.push(cloneStrokes(state.strokes));
-    if (state.undoStack.length > 40) state.undoStack.shift();
+    if (state.undoStack.length > 50) state.undoStack.shift();
   }
 
   function drawSingleStroke(targetCtx, s, sx, sy) {
     if (!s || !s.pts || !s.pts.length) return;
+    targetCtx.save();
     targetCtx.beginPath();
     targetCtx.strokeStyle = s.color;
-    targetCtx.globalAlpha = s.hl ? 0.36 : 1.0;
+    targetCtx.globalAlpha = s.hl ? 0.34 : 1.0;
+    if (s.hl) targetCtx.globalCompositeOperation = 'multiply';
     targetCtx.lineWidth = s.w;
     targetCtx.lineJoin = 'round';
-    targetCtx.lineCap = s.hl ? 'square' : 'round';
+    targetCtx.lineCap = s.hl ? 'butt' : 'round';
     targetCtx.moveTo(s.pts[0].x - sx, s.pts[0].y - sy);
     if (s.pts.length === 1) {
-      targetCtx.lineTo(s.pts[0].x - sx + 0.5, s.pts[0].y - sy + 0.5);
+      targetCtx.lineTo(s.pts[0].x - sx + 0.4, s.pts[0].y - sy + 0.4);
     } else if (s.pts.length === 2) {
       targetCtx.lineTo(s.pts[1].x - sx, s.pts[1].y - sy);
     } else {
@@ -528,7 +552,7 @@
       targetCtx.lineTo(last.x - sx, last.y - sy);
     }
     targetCtx.stroke();
-    targetCtx.globalAlpha = 1.0;
+    targetCtx.restore();
   }
 
   function redrawBaseCanvas() {
@@ -536,7 +560,8 @@
     if (!state.strokes.length) return;
     const sx = window.scrollX || 0;
     const sy = window.scrollY || 0;
-    for (const s of state.strokes) drawSingleStroke(baseCtx, s, sx, sy);
+    for (const s of state.strokes) if (s.hl) drawSingleStroke(baseCtx, s, sx, sy);
+    for (const s of state.strokes) if (!s.hl) drawSingleStroke(baseCtx, s, sx, sy);
   }
 
   function redrawLiveCanvas() {
@@ -624,15 +649,30 @@
     else window.scrollBy(e.deltaX, e.deltaY);
   }, { passive: false });
 
+  // Suppress iOS/Android native scroll & text selection during stylus hover or draw
+  canvas.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  canvas.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+
   canvas.addEventListener('pointerdown', (e) => {
     if (!state.drawMode) return;
+    if (e.pointerType === 'pen') {
+      lastPenTime = performance.now();
+      // Stylus preemption: abort any accidental palm touch stroke immediately
+      if (activeStroke && activePointerType === 'touch') {
+        if (!activeStroke.erasing && state.undoStack.length) state.undoStack.pop();
+        activeStroke = null; activePointerId = null; activePointerType = null;
+        ctx.clearRect(0, 0, canvasRect.width, canvasRect.height);
+      }
+    }
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (isPalmTouch(e)) return;
     if (activePointerId !== null && activePointerId !== e.pointerId) return;
 
     canvasRect = canvas.getBoundingClientRect();
     activePointerId = e.pointerId;
+    activePointerType = e.pointerType;
     try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
-    e.preventDefault();
+    if (e.cancelable) e.preventDefault();
 
     const pt = toDocPoint(e);
     const useEraser = (state.tool === 'eraser' || e.button === 5 || (e.buttons & 32) === 32);
@@ -645,7 +685,7 @@
       state.redoStack = [];
       activeStroke = {
         pts: [pt],
-        color: state.color,
+        color: activeToolColor(),
         w: strokeWidthPx(),
         hl: state.tool === 'highlighter'
       };
@@ -654,8 +694,9 @@
   });
 
   canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'pen') lastPenTime = performance.now();
     if (!activeStroke || e.pointerId !== activePointerId) return;
-    e.preventDefault();
+    if (e.cancelable) e.preventDefault();
     const samples = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e];
     const events = samples && samples.length ? samples : [e];
     if (activeStroke.erasing) {
@@ -669,7 +710,7 @@
     for (const ev of events) {
       const pt = toDocPoint(ev);
       const last = activeStroke.pts[activeStroke.pts.length - 1];
-      if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 1.2) {
+      if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 0.6) {
         activeStroke.pts.push(pt);
         added = true;
       }
@@ -678,8 +719,10 @@
   });
 
   function finishStroke(e) {
+    if (e.pointerType === 'pen') lastPenTime = performance.now();
     if (!activeStroke || e.pointerId !== activePointerId) return;
     try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+    // Commit pen strokes even on pointercancel so Chinese strokes never break/vanish!
     if (!activeStroke.erasing && activeStroke.pts && activeStroke.pts.length) {
       state.strokes.push(activeStroke);
       const sx = window.scrollX || 0;
@@ -688,6 +731,7 @@
     }
     activeStroke = null;
     activePointerId = null;
+    activePointerType = null;
     erasedInGesture = false;
     ctx.clearRect(0, 0, canvasRect.width, canvasRect.height);
   }
@@ -755,12 +799,12 @@
   };
   document.getElementById('ms-dock-clear').onclick = () => document.getElementById('ms-clear').click();
 
-  document.getElementById('ms-pen').onclick = () => { state.tool = 'pen'; state.drawMode = true; refreshToolUI(); };
+  document.getElementById('ms-pen').onclick = () => { state.tool = 'pen'; state.drawMode = true; refreshToolUI(); syncPaletteControls(); };
   document.getElementById('ms-hltool').onclick = () => {
     state.tool = 'highlighter';
-    if (state.color === '#0F172A') state.color = '#EAB308';
     state.drawMode = true;
     refreshToolUI();
+    syncPaletteControls();
   };
   document.getElementById('ms-eraser').onclick = () => { state.tool = 'eraser'; state.drawMode = true; refreshToolUI(); };
   document.getElementById('ms-undo').onclick = () => {
@@ -792,16 +836,44 @@
     state.paletteOpen = false;
     document.getElementById('ms-palette').classList.remove('open');
   };
+  function syncPaletteControls() {
+    const sl = document.getElementById('ms-width-slider');
+    const val = document.getElementById('ms-width-val');
+    const lbl = document.getElementById('ms-pal-lbl');
+    if (state.tool === 'highlighter') {
+      lbl.textContent = '荧光色:';
+      sl.min = '10'; sl.max = '42'; sl.step = '2'; sl.value = String(state.hlWidth);
+      val.textContent = state.hlWidth + 'px';
+    } else {
+      lbl.textContent = '细笔色:';
+      sl.min = '1.5'; sl.max = '12'; sl.step = '0.5'; sl.value = String(state.penWidth);
+      val.textContent = state.penWidth + 'px';
+    }
+    const ac = activeToolColor();
+    document.querySelectorAll('#ms-palette .ms-dot').forEach((d) => d.classList.toggle('active', d.dataset.color === ac));
+  }
+
+  document.getElementById('ms-palm-btn').onclick = (e) => {
+    state.penOnlyGuard = !state.penOnlyGuard;
+    e.target.textContent = state.penOnlyGuard ? '🛡️仅笔防误触' : '✍️允许手指画';
+    e.target.className = 'ms-btn ' + (state.penOnlyGuard ? 'snip' : 'draw');
+    showToast(state.penOnlyGuard ? '已开启【🛡️仅笔防误触】：手掌放屏幕绝不误触' : '已开启【✍️允许手指画】：保留 900ms 悬停防掌触');
+  };
+
   document.querySelectorAll('#ms-palette .ms-dot').forEach((btn) => {
     btn.onclick = () => {
-      state.color = btn.dataset.color;
       if (state.tool === 'eraser') { state.tool = 'pen'; refreshToolUI(); }
-      document.querySelectorAll('#ms-palette .ms-dot').forEach((d) => d.classList.toggle('active', d === btn));
+      if (state.tool === 'highlighter') state.hlColor = btn.dataset.color;
+      else state.penColor = btn.dataset.color;
+      state.color = btn.dataset.color;
+      syncPaletteControls();
     };
   });
-  document.getElementById('ms-width-btn').onclick = (e) => {
-    state.widthLevel = (state.widthLevel + 1) % 3;
-    e.target.textContent = ['线宽:细', '线宽:中', '线宽:粗'][state.widthLevel];
+  document.getElementById('ms-width-slider').oninput = (e) => {
+    const v = Number(e.target.value);
+    if (state.tool === 'highlighter') state.hlWidth = v;
+    else state.penWidth = v;
+    document.getElementById('ms-width-val').textContent = v + 'px';
   };
 
   document.getElementById('ms-hide-btn').onclick = () => {
