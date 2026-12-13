@@ -3,716 +3,318 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="盟刷" />
   <meta name="theme-color" content="#1E3A8A" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <title>盟刷 v3.3 · 痞帅高盟（在线刷题·每日三练·防误触手写工作台）</title>
-  <style>
-    :root {
-      --primary: #1D4ED8;
-      --primary-dark: #1E3A8A;
-      --green: #059669;
-      --bg: #F8FAFC;
-      --card: #FFFFFF;
-      --border: #E2E8F0;
-      --text: #0F172A;
-      --muted: #64748B;
-    }
-    * { box-sizing: border-box; }
-    html, body {
-      margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
-      overscroll-behavior: none;
-    }
-    .app-shell { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
-
-    /* Topbar */
-    .topbar {
-      position: relative; background: #fff; border-bottom: 1px solid var(--border);
-      box-shadow: 0 2px 8px rgba(15,23,42,0.06); z-index: 50; flex: 0 0 auto;
-    }
-    .topbar-row {
-      position: relative; height: 50px; display: flex; align-items: center; gap: 6px;
-      padding: 0 10px; overflow-x: auto; white-space: nowrap; -webkit-overflow-scrolling: touch;
-    }
-    .topbar-row::-webkit-scrollbar { display: none; }
-    .wm-layer {
-      position: absolute; inset: 0; pointer-events: none; overflow: hidden;
-      display: flex; align-items: center; justify-content: space-around; z-index: 0;
-    }
-    .wm-txt {
-      font-size: 14px; font-weight: 800; font-style: italic;
-      color: rgba(30, 58, 138, 0.20); transform: rotate(-4deg); white-space: nowrap;
-    }
-    .btn {
-      position: relative; z-index: 1; flex: 0 0 auto; height: 32px; padding: 0 10px;
-      border-radius: 16px; border: 1px solid var(--border); background: #F1F5F9;
-      color: var(--text); font-size: 12.5px; font-weight: 600; cursor: pointer;
-      display: inline-flex; align-items: center; justify-content: center; text-decoration: none;
-      user-select: none; -webkit-user-select: none;
-    }
-    .btn.brand { background: #DBEAFE; border-color: #3B82F6; color: var(--primary-dark); font-weight: 800; }
-    .btn.primary { background: #1D4ED8; border-color: #1D4ED8; color: #fff; font-weight: 700; }
-    .btn.active { background: #DBEAFE; border-color: #3B82F6; color: var(--primary-dark); font-weight: 700; }
-    .btn.green { background: #DCFCE7; border-color: #16A34A; color: #065F46; font-weight: 700; }
-    .btn.draw { background: #FEF3C7; border-color: #D97706; color: #92400E; font-weight: 700; }
-    .btn.danger { color: #DC2626; }
-
-    .palette-row {
-      display: none; min-height: 44px; background: #FFFBEB; border-top: 1px solid #FDE68A;
-      align-items: center; gap: 8px; padding: 4px 12px; overflow-x: auto; white-space: nowrap;
-    }
-    .palette-row.open { display: flex; }
-    .color-dot {
-      width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; flex: 0 0 auto;
-    }
-    .color-dot.active { border-color: #D97706; box-shadow: 0 0 0 2px #FDE68A; }
-    .width-slider { width: 96px; accent-color: #D97706; }
-
-    /* Workspace */
-    .workspace { flex: 1; display: flex; min-height: 0; position: relative; }
-    .stage-col { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; overflow: hidden; }
-    .stage-tabs {
-      display: flex; align-items: center; gap: 6px; padding: 8px 12px;
-      background: #F8FAFC; border-bottom: 1px solid var(--border); flex: 0 0 auto; overflow-x: auto;
-    }
-    .stage-tabs::-webkit-scrollbar { display: none; }
-
-    .study-scroll {
-      flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; position: relative; padding: 14px;
-    }
-    .study-card {
-      max-width: 960px; margin: 0 auto 14px; background: #fff; border: 1px solid var(--border);
-      border-radius: 14px; padding: 16px; box-shadow: 0 1px 4px rgba(15,23,42,0.04);
-    }
-    .banner-info {
-      background: #EFF6FF; border: 1px solid #BFDBFE; color: #1E3A8A;
-      border-radius: 10px; padding: 10px 14px; font-size: 12.5px; line-height: 1.65; margin-bottom: 12px;
-    }
-    .drop-zone {
-      border: 2px dashed #CBD5E1; border-radius: 12px; padding: 18px; text-align: center;
-      color: var(--muted); background: #F8FAFC; cursor: pointer;
-    }
-    .drop-zone:hover { border-color: var(--primary); color: var(--primary-dark); }
-    #questionImgWrap { position: relative; margin-top: 10px; display: none; text-align: center; }
-    #questionImg { max-width: 100%; border-radius: 8px; border: 1px solid var(--border); display: block; margin: 0 auto; }
-
-    #textPracticeBox {
-      min-height: 220px; outline: none; padding: 14px; border: 1px solid var(--border);
-      border-radius: 10px; background: #FFFDF7; font-size: 15px; line-height: 1.9;
-      white-space: pre-wrap; user-select: text; -webkit-user-select: text;
-    }
-    mark[data-ms-hl="1"] { border-radius: 3px; padding: 0 2px; color: inherit; }
-
-    /* Dual-Layer Drawing Overlay */
-    #baseCanvas, #drawCanvas {
-      position: absolute; inset: 0; width: 100%; height: 100%;
-      z-index: 20; pointer-events: none; background: transparent;
-    }
-    #drawCanvas { z-index: 21; }
-
-    .mode-badge {
-      position: absolute; left: 12px; bottom: 12px; z-index: 30;
-      background: rgba(15, 23, 42, 0.84); color: #fff; padding: 5px 11px;
-      border-radius: 10px; font-size: 11.5px; font-weight: 600; pointer-events: none;
-    }
-
-    /* Daily Hub Styles */
-    .dh-wrap { max-width: 1040px; margin: 0 auto; }
-    .dh-subtabs { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
-    .dh-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
-    .dh-select { height: 34px; padding: 0 10px; border-radius: 10px; border: 1px solid #CBD5E1; background: #fff; font-size: 13px; font-weight: 600; }
-    .dh-meta { font-size: 12.5px; color: var(--muted); flex: 1; }
-    .dh-card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 10px; }
-    .dh-sec-title { font-size: 12.5px; font-weight: 700; color: var(--primary-dark); margin-bottom: 8px; }
-    .dh-cloze { font-size: 14.5px; line-height: 1.95; color: var(--text); }
-    .dh-blank { display: inline-block; padding: 0 5px; margin: 0 2px; border-radius: 5px; background: #FEF3C7; color: #B45309; font-weight: 700; cursor: pointer; }
-    .dh-blank.shown { background: #DCFCE7; color: #065F46; }
-    .dh-q { font-size: 14.5px; font-weight: 700; line-height: 1.65; color: var(--text); white-space: pre-wrap; margin-bottom: 8px; }
-    .dh-mat { font-size: 13px; line-height: 1.7; background: #F8FAFC; border-radius: 8px; padding: 10px; margin-bottom: 8px; color: #334155; white-space: pre-wrap; max-height: 210px; overflow-y: auto; }
-    .dh-mat-imgs { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; align-items: center; }
-    .dh-mat-imgs img { max-width: 100%; max-height: 260px; border-radius: 6px; border: 1px solid var(--border); }
-    .dh-opts-col { display: flex; flex-direction: column; gap: 7px; }
-    .dh-opts-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
-    .dh-opts-4col { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
-    @media (max-width: 640px) { .dh-opts-2col { grid-template-columns: 1fr; } }
-    .dh-opt-btn {
-      width: 100%; text-align: left; padding: 9px 12px; border-radius: 10px; border: 1px solid #CBD5E1;
-      background: #F8FAFC; color: var(--text); font-size: 13.5px; font-weight: 600; cursor: pointer;
-    }
-    .dh-opt-btn:hover { background: #EFF6FF; border-color: #93C5FD; }
-    .dh-opt-btn.correct { background: #DCFCE7 !important; border-color: #16A34A !important; color: #065F46 !important; }
-    .dh-opt-btn.wrong { background: #FEE2E2 !important; border-color: #DC2626 !important; color: #991B1B !important; }
-    .dh-exp { margin-top: 10px; background: #FEF9C3; color: #713F12; padding: 10px 12px; border-radius: 8px; font-size: 12.5px; line-height: 1.65; white-space: pre-wrap; max-height: 220px; overflow-y: auto; }
-    .dh-actions { display: flex; gap: 8px; justify-content: space-between; margin-top: 10px; }
-    .dh-actions .btn { flex: 1; height: 38px; font-size: 13px; }
-    .dh-math-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 10px; align-items: stretch; }
-    @media (max-width: 820px) { .dh-math-grid { grid-template-columns: 1fr; } }
-    .dh-canvas-box { position: relative; width: 100%; height: 320px; border: 1px dashed #CBD5E1; border-radius: 8px; background: #FFFDF7; overflow: hidden; touch-action: none; }
-    .dh-canvas-box canvas, .dh-fig-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-    .dh-fig-stage { position: relative; min-height: 300px; background: #fff; border: 1px solid #E2E8F0; border-radius: 10px; overflow: hidden; display: flex; align-items: center; justify-content: center; padding: 8px; }
-    .dh-fig-img-wrap { width: 100%; text-align: center; pointer-events: none; user-select: none; }
-    .dh-fig-img-wrap img { max-width: 100%; max-height: 360px; object-fit: contain; display: block; margin: 0 auto; }
-    .dh-fig-opt-imgs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
-    .dh-fig-opt-card { border: 1px solid #CBD5E1; border-radius: 6px; padding: 4px; text-align: center; }
-    .dh-fig-opt-card img { max-height: 90px; }
-    .dh-fig-opt-card span { display: block; font-size: 12px; font-weight: 700; color: #334155; }
-
-    /* Side Drawer (Wrong Collector & Notes) */
-    .side-panel {
-      width: 370px; max-width: 100%; background: var(--bg); border-left: 1px solid var(--border);
-      display: none; flex-direction: column; z-index: 40;
-    }
-    .side-panel.open { display: flex; }
-    @media (max-width: 800px) {
-      .side-panel.open { position: fixed; top: 50px; left: 0; right: 0; bottom: 0; width: 100%; border-left: none; }
-    }
-    .sp-hdr { display: flex; align-items: center; gap: 6px; padding: 10px; background: #fff; border-bottom: 1px solid var(--border); }
-    .sp-hdr h3 { margin: 0; font-size: 15px; flex: 1; }
-    .sp-controls { padding: 8px; background: #EFF6FF; border-bottom: 1px solid #BFDBFE; display: flex; flex-direction: column; gap: 6px; }
-    .sp-controls input, .sp-controls select { width: 100%; padding: 6px 10px; border-radius: 8px; border: 1px solid #93C5FD; font-size: 12.5px; background: #fff; }
-    .sp-list { flex: 1; overflow-y: auto; padding: 8px; -webkit-overflow-scrolling: touch; }
-    .card-item { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 10px; margin-bottom: 8px; }
-    .card-top { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
-    .tag { background: #DBEAFE; color: var(--primary-dark); font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 10px; }
-    .card-title { font-size: 13px; font-weight: 700; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .card-time { font-size: 10.5px; color: #94A3B8; }
-    .card-body { font-size: 12px; color: #334155; line-height: 1.5; white-space: pre-wrap; max-height: 110px; overflow-y: auto; }
-    .card-img { width: 100%; max-height: 150px; object-fit: contain; border-radius: 8px; margin-top: 6px; border: 1px solid var(--border); }
-    .card-ops { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; font-size: 12px; }
-    .card-ops button { border: none; background: transparent; cursor: pointer; color: var(--primary); }
-    .card-ops button.del { color: #DC2626; }
-
-    /* Popups & Modals */
-    .hl-menu {
-      position: fixed; top: 54px; left: 12px; z-index: 80; background: #fff;
-      border: 1px solid #CBD5E1; border-radius: 12px; box-shadow: 0 8px 24px rgba(15,23,42,0.16);
-      padding: 6px; display: none; min-width: 185px;
-    }
-    .hl-menu button { display: block; width: 100%; text-align: left; padding: 8px 10px; border: none; background: transparent; border-radius: 8px; font-size: 13px; cursor: pointer; }
-    .hl-menu button:hover { background: #F1F5F9; }
-
-    .modal-bg {
-      position: fixed; inset: 0; background: rgba(15,23,42,0.48); z-index: 100;
-      display: none; align-items: center; justify-content: center; padding: 14px;
-    }
-    .modal-bg.open { display: flex; }
-    .modal {
-      background: #fff; border-radius: 14px; width: 100%; max-width: 520px; max-height: 90dvh; overflow-y: auto;
-      padding: 16px; box-shadow: 0 12px 32px rgba(15,23,42,0.25);
-    }
-    .modal h4 { margin: 0 0 10px; font-size: 15.5px; }
-    #anaCanvas { width: 100%; height: 240px; display: block; background: #F8FAFC; border-radius: 10px; border: 1px solid var(--border); }
-
-    #floatRestore {
-      position: fixed; top: 10px; right: 10px; z-index: 90;
-      background: rgba(30,58,138,0.9); color: #fff; border: none; border-radius: 18px;
-      padding: 7px 14px; font-size: 12px; font-weight: 700; cursor: pointer; display: none;
-    }
-    #toast {
-      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 120;
-      background: rgba(15,23,42,0.88); color: #fff; padding: 8px 16px; border-radius: 18px;
-      font-size: 12.5px; font-weight: 600; pointer-events: none; opacity: 0; transition: opacity 0.2s;
-    }
-  </style>
+  <title>盟刷 · 公考刷题与手写工作台</title>
+  <link rel="stylesheet" href="./app-ui.css?v=4.0.0" />
 </head>
 <body>
-<div class="app-shell">
-  <header class="topbar" id="topbar">
-    <div class="topbar-row">
-      <div class="wm-layer">
-        <span class="wm-txt">痞帅 · 高盟</span>
-        <span class="wm-txt">痞帅 · 高盟</span>
-        <span class="wm-txt">痞帅 · 高盟</span>
+<div class="shell">
+  <!-- Left Mature Navigation Sidebar -->
+  <aside class="sidebar">
+    <div class="brand-row">
+      <div class="brand-logo">盟</div>
+      <div class="brand-meta">
+        <span class="brand-name">盟刷工作台</span>
+        <span class="brand-sub">痞帅 · 高盟 v4.0</span>
       </div>
-      <span class="btn brand">盟刷 v3.4 · 痞帅高盟</span>
-      <a class="btn primary" href="https://www.fenbi.com/page/home" target="_blank" rel="noopener">🚀 粉笔官网</a>
-      <button class="btn green" id="btnMode" title="默认笔写+指点免切换；电脑无笔可切鼠标画">✨笔写+指点</button>
-      <button class="btn draw" id="btnPen">✏️细笔</button>
-      <button class="btn" id="btnHl">🖍荧光</button>
-      <button class="btn" id="btnEraser">橡皮</button>
-      <button class="btn" id="btnUndo">撤销</button>
-      <button class="btn danger" id="btnClear">清屏</button>
-      <button class="btn" id="btnPalette">🎨调色/粗细</button>
-      <button class="btn" id="btnHighlight">划词</button>
-      <button class="btn" id="btnCapture">📸存错题</button>
-      <button class="btn active" id="btnWrongDrawer">📚错题集(0)</button>
-      <button class="btn" id="btnAnaOpen">📊分析</button>
-      <button class="btn" id="btnHide">沉浸</button>
     </div>
-    <div class="palette-row" id="paletteRow">
-      <span id="palToolLbl" style="font-size:12px;color:#92400E;font-weight:700;">细笔色:</span>
-      <button class="color-dot active" data-c="#DC2626" style="background:#DC2626" title="红"></button>
-      <button class="color-dot" data-c="#2563EB" style="background:#2563EB" title="蓝"></button>
-      <button class="color-dot" data-c="#FACC15" style="background:#FACC15" title="黄"></button>
-      <button class="color-dot" data-c="#059669" style="background:#059669" title="绿"></button>
-      <button class="color-dot" data-c="#0F172A" style="background:#0F172A" title="黑"></button>
-      <span style="font-size:12px;color:#92400E;font-weight:700;margin-left:4px;">粗细:</span>
-      <input type="range" id="widthSlider" class="width-slider" min="1.5" max="12" step="0.5" value="3.2" />
-      <span id="widthVal" style="font-size:11.5px;color:#713F12;min-width:34px;">3.2px</span>
-      <button class="btn" id="btnRedo">重做</button>
-      <button class="btn" id="btnPaletteClose">收起</button>
-    </div>
-  </header>
 
-  <div class="workspace">
-    <div class="stage-col" id="stageCol">
-      <div class="stage-tabs">
-        <button class="btn green" id="tabDailyMode">📰 每日三练（时政·速算·图推）</button>
-        <button class="btn" id="tabImageMode">📷 题图手写刷题</button>
-        <button class="btn" id="tabTextMode">📄 题干划词高亮</button>
-        <a class="btn" href="./盟刷_粉笔刷题增强.user.js" download="盟刷_粉笔刷题增强.user.js">⬇️ 粉笔增强脚本 v3.3</a>
+    <div class="nav-group-label">每日精练</div>
+    <button class="nav-item active" data-view="overview">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+      <span>学习概览</span>
+    </button>
+    <button class="nav-item" data-view="politics">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M10 6h8M10 10h8M10 14h4"/></svg>
+      <span>每日时政</span>
+      <span class="nav-badge" id="navPolBadge">31省</span>
+    </button>
+    <button class="nav-item" data-view="math">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="11" x2="10" y2="11"/><line x1="14" y1="11" x2="16" y2="11"/><line x1="8" y1="15" x2="10" y2="15"/><line x1="14" y1="15" x2="16" y2="15"/></svg>
+      <span>每日速算</span>
+      <span class="nav-badge">15题</span>
+    </button>
+    <button class="nav-item" data-view="figure">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+      <span>每日图推</span>
+      <span class="nav-badge">真题</span>
+    </button>
+
+    <div class="nav-group-label">手写与复盘</div>
+    <button class="nav-item" data-view="board">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+      <span>题图手写板</span>
+    </button>
+    <button class="nav-item" data-view="wrongbook">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+      <span>错题本与诊断</span>
+      <span class="nav-badge" id="navWrongBadge">0</span>
+    </button>
+
+    <div class="sidebar-foot">
+      <a class="fenbi-cta" href="https://www.fenbi.com/page/home" target="_blank" rel="noopener">🚀 打开粉笔官网</a>
+      <a class="script-link" href="./盟刷_粉笔刷题增强.user.js" download="盟刷_粉笔刷题增强.user.js">⬇️ 粉笔防误触脚本 v3.4</a>
+    </div>
+  </aside>
+
+  <!-- Main Content Area -->
+  <div class="main">
+    <header class="main-hdr">
+      <h1 class="main-title" id="hdrTitle">学习概览</h1>
+      <span class="main-sub" id="hdrSub">自动同步每日云端题包 · 笔写+指点免切换</span>
+      <div class="hdr-right">
+        <span class="stat-chip blue" id="hdrSyncState">云端同步中...</span>
+        <button class="btn sm" id="btnForceSync">↻ 刷新题包</button>
       </div>
+    </header>
 
-      <div class="study-scroll" id="studyScroll">
-        <!-- Tab 1: 每日三练 (Default, synced with App v3.3.1!) -->
-        <div id="paneDaily"></div>
+    <div class="view-scroll" id="viewScroll">
+      <!-- VIEW 1: Overview Dashboard -->
+      <section class="view-pane active" id="view-overview">
+        <div class="hero-banner">
+          <div>
+            <h2 id="heroGreeting">今日公考精练已就绪</h2>
+            <p>每日 07:00 自动更新最新时政与开源国考/省考真题 · 速算直出算式秒提速 · 全站支持「手写笔直写 + 手指点选项」</p>
+          </div>
+          <div class="hero-pills">
+            <span class="hero-pill" id="heroDatePill">今天</span>
+            <span class="hero-pill">✨ 笔写+指点免切换</span>
+            <span class="hero-pill">🛡️ 850ms 掌触防误触</span>
+          </div>
+        </div>
 
-        <!-- Tab 2: Question Screenshot / Image Board -->
-        <div id="paneImage" style="display:none;">
-          <div class="study-card">
-            <div class="banner-info">
-              <strong>🛡️ v3.3 专业防误触 & 防断触引擎已启用：</strong>
-              默认 <b>「🛡️仅笔防误触」</b>（手掌放屏幕绝不误触，Apple Pencil / 华为笔 / S-Pen 悬停即屏蔽手掌 900ms，中文短笔画零断触）；用鼠标或单指书写请点顶栏切换 <b>「✍️笔+指手写」</b>。
+        <div class="dash-grid">
+          <div class="dash-card" data-go="politics">
+            <div class="dash-icon" style="background:#EFF6FF;color:#1D4ED8;">政</div>
+            <h3>每日时政 · 全 31 省</h3>
+            <p>自动抓取最新权威时政要闻，支持交互式【 ？ 】翻牌挖空背诵与真题风格单选自测。</p>
+            <div style="font-size:12px;font-weight:700;color:#2563EB;" id="dashPolStat">点击开始今日时政 →</div>
+            <div class="prog-track"><div class="prog-fill" id="dashPolBar" style="width:15%;background:#2563EB;"></div></div>
+          </div>
+
+          <div class="dash-card" data-go="math">
+            <div class="dash-icon" style="background:#ECFDF5;color:#059669;">算</div>
+            <h3>每日速算 · 直接算式 15 题</h3>
+            <p>纯算式冲刺（截位直除、多位数加减、乘法、百化分、基期、分数比大小），配防误触点阵演草纸。</p>
+            <div style="font-size:12px;font-weight:700;color:#059669;" id="dashMathStat">已完成 0 / 15 题 →</div>
+            <div class="prog-track"><div class="prog-fill" id="dashMathBar" style="width:0%;background:#059669;"></div></div>
+          </div>
+
+          <div class="dash-card" data-go="figure">
+            <div class="dash-icon" style="background:#FEF3C7;color:#D97706;">图</div>
+            <h3>每日图推 · 开源真题 15 题</h3>
+            <p>精选近年国考/省考真实图推原图，答题前隐藏考点防剧透，原图上可直接手写画辅助线。</p>
+            <div style="font-size:12px;font-weight:700;color:#D97706;" id="dashFigStat">已完成 0 / 15 题 →</div>
+            <div class="prog-track"><div class="prog-fill" id="dashFigBar" style="width:0%;background:#D97706;"></div></div>
+          </div>
+        </div>
+
+        <div class="card" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+          <div>
+            <div style="font-size:15px;font-weight:800;margin-bottom:4px;">📚 错题本与薄弱点诊断</div>
+            <div style="font-size:13px;color:var(--text-2);" id="dashWrongSummary">当前共收录 0 道错题，支持日历筛选、饼图/条形图诊断与 3 模式 A4 PDF 导出。</div>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn soft-blue" data-go="board">✍️ 打开题图手写板</button>
+            <button class="btn primary" data-go="wrongbook">查看错题与诊断 →</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: Daily Politics -->
+      <section class="view-pane" id="view-politics">
+        <div class="math-toolbar">
+          <select id="polRegion" class="select"></select>
+          <span class="stat-chip blue" id="polMeta">第 1 题</span>
+          <button class="btn sm soft-amber" id="btnPolToggleBlanks" style="margin-left:auto;">👁 显示/隐藏全部挖空</button>
+        </div>
+        <div class="card">
+          <div style="font-size:12.5px;font-weight:700;color:#059669;margin-bottom:8px;">📝 时政高频挖空背诵（点击【 ？ 】逐个翻牌）</div>
+          <div id="polCloze" class="cloze-body"></div>
+        </div>
+        <div class="card">
+          <div style="font-size:12.5px;font-weight:700;color:var(--brand-dark);margin-bottom:8px;">✅ 配套真题风格单选</div>
+          <div id="polQ" style="font-size:15.5px;font-weight:700;line-height:1.65;margin-bottom:12px;"></div>
+          <div id="polOpts" class="opt-col"></div>
+          <div id="polExp" class="explain-box" style="display:none;"></div>
+        </div>
+        <div class="action-bar">
+          <button class="btn" id="btnPolPrev">← 上一题</button>
+          <button class="btn soft-amber" id="btnPolWrong">+ 收入错题本</button>
+          <button class="btn primary" id="btnPolNext">下一题 →</button>
+        </div>
+      </section>
+
+      <!-- VIEW 3: Pure Direct-Calculation Speed-Math Sprint -->
+      <section class="view-pane" id="view-math">
+        <div class="math-toolbar">
+          <select id="mathMode" class="select"></select>
+          <span class="stat-chip blue" id="mathProgressChip">1 / 15</span>
+          <span class="stat-chip good" id="mathScoreChip">正确 0 · 连对 0</span>
+          <span class="stat-chip" id="mathTimerChip">⏱ 0s</span>
+          <button class="btn sm soft-blue" id="btnMathRestart" style="margin-left:auto;">🔄 换一组 15 题</button>
+        </div>
+
+        <div class="math-split">
+          <div class="card" style="display:flex;flex-direction:column;">
+            <div class="formula-box">
+              <span class="formula-tag" id="mathTypeTag">截位直除</span>
+              <div class="formula-expr" id="mathExpr">4827 ÷ 319 ≈ ?</div>
+              <div class="formula-hint" id="mathHint">分母截 2～3 位快速直除</div>
             </div>
-            <input type="file" id="imgFileInput" accept="image/*" style="display:none" />
-            <div class="drop-zone" id="dropZone">
-              <div style="font-size:15px;font-weight:700;margin-bottom:4px;">📷 点击选择粉笔题目截图，或直接按 Ctrl+V 粘贴图片</div>
-              <div style="font-size:12px;">导入后可直接圈画演算，点顶栏「📸存错题」连同笔迹存入右侧错题集并导出 A4 PDF</div>
+            <div id="mathOpts" class="opt-grid-2"></div>
+            <div id="mathExp" class="explain-box" style="display:none;"></div>
+            <div class="action-bar" style="margin-top:auto;padding-top:14px;">
+              <button class="btn soft-amber" id="btnMathWrong">+ 收入错题本</button>
+              <button class="btn green" id="btnMathNext">下一题 →</button>
             </div>
-            <div id="questionImgWrap">
-              <img id="questionImg" alt="题目截图" />
-              <div style="margin-top:8px;display:flex;justify-content:center;gap:8px;">
-                <button class="btn" id="btnReplaceImg">更换题图</button>
-                <button class="btn danger" id="btnRemoveImg">移除题图</button>
+          </div>
+
+          <div class="card scratch-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+              <span style="font-size:13px;font-weight:700;color:var(--text-2);">✍️ 点阵防误触演草纸（笔/鼠标直接列竖式）</span>
+              <div style="display:flex;gap:6px;">
+                <button class="btn sm" id="btnMathUndo">撤销</button>
+                <button class="btn sm danger" id="btnMathClear">清草稿</button>
               </div>
             </div>
-          </div>
-        </div>
-
-        <!-- Tab 3: Text Practice & DOM Highlighter -->
-        <div id="paneText" style="display:none;">
-          <div class="study-card">
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:8px;">
-              <strong style="font-size:14px;">粘贴粉笔题干/申论材料（拖选文字点顶栏「划词」标荧光色）</strong>
-              <button class="btn" id="btnClearText">清空文本</button>
+            <div class="scratch-box" id="mathScratchBox">
+              <canvas id="mathBase"></canvas>
+              <canvas id="mathLive"></canvas>
             </div>
-            <div id="textPracticeBox" contenteditable="true">【示例题 · 资料分析】2025 年某省农产品区域公用品牌总产值达 467.88 亿元，同比增长 12.5%，则 2024 年该省品牌产值约为多少亿元？
-A. 405.2 亿元    B. 415.9 亿元    C. 426.8 亿元    D. 438.4 亿元</div>
           </div>
         </div>
-      </div>
+      </section>
 
-      <!-- Dual-layer drawing overlay (active on Image & Text tabs) -->
-      <canvas id="baseCanvas"></canvas>
-      <canvas id="drawCanvas"></canvas>
-      <div class="mode-badge" id="modeBadge" style="display:none;">🛡️ 仅笔防误触：手写笔直接画，手掌/手指滑屏零误触</div>
+      <!-- VIEW 4: Real-Exam Figure Reasoning -->
+      <section class="view-pane" id="view-figure">
+        <div class="math-toolbar">
+          <span class="stat-chip blue" id="figProgressChip">1 / 15</span>
+          <span class="stat-chip good" id="figScoreChip">正确 0</span>
+          <span class="stat-chip" id="figSourceChip">开源真题</span>
+          <div style="margin-left:auto;display:flex;gap:6px;">
+            <button class="btn sm soft-green" id="btnFigDrawMode">✨ 笔写+指点</button>
+            <button class="btn sm" id="btnFigUndo">撤销</button>
+            <button class="btn sm danger" id="btnFigClear">清辅助线</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div id="figStemText" style="font-size:14.5px;font-weight:700;margin-bottom:10px;">正在加载今日 15 道开源真题图推...</div>
+          <div class="fig-stage" id="figStage">
+            <div class="fig-img-wrap" id="figImgWrap"></div>
+            <canvas id="figBase"></canvas>
+            <canvas id="figLive"></canvas>
+          </div>
+        </div>
+
+        <div id="figOpts" class="opt-grid-4"></div>
+        <div id="figExp" class="explain-box" style="display:none;"></div>
+
+        <div class="action-bar">
+          <button class="btn" id="btnFigPrev">← 上一题</button>
+          <button class="btn soft-amber" id="btnFigWrong">+ 收入错题本</button>
+          <button class="btn primary" id="btnFigNext">下一题 →</button>
+        </div>
+      </section>
+
+      <!-- VIEW 5: GoodNotes-Style Freehand Study Board -->
+      <section class="view-pane" id="view-board">
+        <div class="math-toolbar">
+          <button class="btn sm primary" id="btnBoardUpload">📷 选择/更换题图（或 Ctrl+V 粘贴）</button>
+          <input type="file" id="boardFileInput" accept="image/*" style="display:none;" />
+          <button class="btn sm soft-amber" id="btnBoardSaveWrong" style="margin-left:auto;">📸 合成笔迹存入错题本</button>
+        </div>
+        <div class="board-stage" id="boardStage">
+          <div class="drop-zone" id="boardDropZone">
+            <div style="font-size:16px;font-weight:800;margin-bottom:6px;">📷 点击选择粉笔题目截图，或直接按 Ctrl+V 粘贴</div>
+            <div style="font-size:12.5px;">支持 GoodNotes 级防误触手写：默认「✨ 笔写+指点」免切换，下方悬浮笔盒随时切细笔、荧光笔与橡皮</div>
+          </div>
+          <img id="boardImg" style="display:none;" alt="题目截图" />
+          <canvas id="boardBase"></canvas>
+          <canvas id="boardLive"></canvas>
+        </div>
+      </section>
+
+      <!-- VIEW 6: Wrong-Question Book & Analytics -->
+      <section class="view-pane" id="view-wrongbook">
+        <div class="kpi-row">
+          <div class="kpi-card"><div class="kpi-label">累计收录错题</div><div class="kpi-val" id="wbKpiTotal">0 题</div></div>
+          <div class="kpi-card"><div class="kpi-label">最薄弱板块</div><div class="kpi-val" id="wbKpiWeakMod" style="color:#DC2626;font-size:16px;">暂无</div></div>
+          <div class="kpi-card"><div class="kpi-label">高频失分知识点</div><div class="kpi-val" id="wbKpiWeakKp" style="color:#059669;font-size:15px;">暂无</div></div>
+        </div>
+
+        <div class="wb-grid">
+          <div class="card">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+              <strong style="font-size:14.5px;">📊 错题诊断可视化</strong>
+              <div style="display:flex;gap:6px;">
+                <button class="btn sm soft-green" id="btnWbPie">饼图</button>
+                <button class="btn sm" id="btnWbBar">条形图</button>
+              </div>
+            </div>
+            <canvas id="wbChart"></canvas>
+            <div id="wbAdvice" class="explain-box" style="margin-top:10px;"></div>
+          </div>
+
+          <div class="card">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+              <input id="wbPdfName" class="input" value="盟刷错题集" style="flex:1.2;min-width:140px;" placeholder="自定义 PDF 名称..." />
+              <select id="wbDateFilter" class="select" style="flex:1;"><option value="all">📅 全部日期</option></select>
+              <select id="wbLayout" class="select" style="flex:1;">
+                <option value="two-col">✨ 双栏试卷</option>
+                <option value="compact">📄 单栏紧凑</option>
+                <option value="note-margin">✍️ 留白批注</option>
+              </select>
+            </div>
+            <div style="display:flex;gap:8px;margin-bottom:12px;">
+              <button class="btn green" id="btnWbExport" style="flex:1;">📑 导出命名 A4 PDF（含诊断首页）</button>
+              <button class="btn danger" id="btnWbClear">清空</button>
+            </div>
+            <div id="wbList" style="max-height:460px;overflow-y:auto;"></div>
+          </div>
+        </div>
+      </section>
     </div>
-
-    <!-- Right Drawer: Wrong-Question Collector (Calendar + 3-Mode PDF + Analysis) -->
-    <aside class="side-panel" id="wrongPanel">
-      <div class="sp-hdr">
-        <h3>📚 错题集（日历 & PDF）</h3>
-        <button class="btn active" id="btnSpAna">📊分析</button>
-        <button class="btn" id="btnCloseWrong">✕</button>
-      </div>
-      <div class="sp-controls">
-        <input id="inpPdfName" value="盟刷错题集" placeholder="自定义导出 PDF 名称..." />
-        <div style="display:flex;gap:6px;">
-          <select id="selDateFilter" style="flex:1;"><option value="all">📅 全部日期</option></select>
-          <select id="selPdfLayout" style="flex:1;">
-            <option value="two-col">✨ 双栏试卷排版</option>
-            <option value="compact">📄 单栏紧凑排版</option>
-            <option value="note-margin">✍️ 留白批注排版</option>
-          </select>
-        </div>
-        <div style="display:flex;gap:6px;">
-          <button class="btn primary" id="btnExportPdf" style="flex:1;">📄 导出命名 A4 PDF（含诊断首页）</button>
-          <button class="btn danger" id="btnClearWrong">清空</button>
-        </div>
-      </div>
-      <div class="sp-list" id="wrongList"></div>
-    </aside>
   </div>
 </div>
 
-<!-- Highlight Popup -->
-<div class="hl-menu" id="hlMenu">
-  <button data-act="hl" data-col="#FEF08A">🟨 选中文字标荧光黄</button>
-  <button data-act="hl" data-col="#BBF7D0">🟩 选中文字标薄荷绿</button>
-  <button data-act="hl" data-col="#FBCFE8">🩷 选中文字标淡粉红</button>
-  <button data-act="save">📚 将选中题干收入错题集</button>
-  <button data-act="clear">🧹 清除当前文字高亮</button>
+<!-- GoodNotes-Style Floating Glass Pen Dock (Visible on Board View) -->
+<div class="floating-dock" id="floatingDock">
+  <button class="btn sm soft-green" id="dockMode">✨笔写+指点</button>
+  <button class="btn sm soft-amber" id="dockPen">细笔</button>
+  <button class="btn sm" id="dockHl">荧光</button>
+  <button class="btn sm" id="dockEraser">橡皮</button>
+  <span style="width:1px;height:20px;background:#E2E8F0;margin:0 2px;"></span>
+  <button class="dock-dot active" data-c="#DC2626" style="background:#DC2626"></button>
+  <button class="dock-dot" data-c="#2563EB" style="background:#2563EB"></button>
+  <button class="dock-dot" data-c="#FACC15" style="background:#FACC15"></button>
+  <button class="dock-dot" data-c="#059669" style="background:#059669"></button>
+  <button class="dock-dot" data-c="#0F172A" style="background:#0F172A"></button>
+  <input type="range" id="dockWidth" min="1.5" max="12" step="0.5" value="3.2" style="width:74px;accent-color:#2563EB;" />
+  <button class="btn sm" id="dockUndo">撤销</button>
+  <button class="btn sm danger" id="dockClear">清屏</button>
 </div>
 
-<!-- Wrong-Question Analysis Chart Modal -->
-<div class="modal-bg" id="anaModalBg">
-  <div class="modal">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-      <h4 style="margin:0;">📊 错题板块与知识点一键诊断</h4>
-      <button class="btn" id="btnCloseAna">✕</button>
-    </div>
-    <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;font-size:12.5px;">
-      <span class="tag" id="anaTotalTag">共 0 题</span>
-      <span class="tag" id="anaWeakModTag" style="background:#FEE2E2;color:#991B1B;">薄弱板块：暂无</span>
-      <span class="tag" id="anaWeakKpTag" style="background:#FEF3C7;color:#92400E;">高频失分：暂无</span>
-    </div>
-    <div style="display:flex;gap:6px;margin-bottom:8px;">
-      <button class="btn green" id="btnChartPie">🥧 板块占比饼图</button>
-      <button class="btn" id="btnChartBar">📊 知识点条形图</button>
-    </div>
-    <canvas id="anaCanvas"></canvas>
-    <div id="anaAdvice" style="margin-top:10px;background:#FEF9C3;color:#713F12;padding:10px;border-radius:8px;font-size:12.5px;line-height:1.6;"></div>
-  </div>
-</div>
+<!-- Mobile Bottom Navigation -->
+<nav class="mobile-nav">
+  <button class="mnav-btn active" data-view="overview"><span>概览</span></button>
+  <button class="mnav-btn" data-view="politics"><span>时政</span></button>
+  <button class="mnav-btn" data-view="math"><span>速算</span></button>
+  <button class="mnav-btn" data-view="figure"><span>图推</span></button>
+  <button class="mnav-btn" data-view="board"><span>手写</span></button>
+  <button class="mnav-btn" data-view="wrongbook"><span>错题</span></button>
+</nav>
 
-<button id="floatRestore">盟刷工具栏</button>
 <div id="toast"></div>
 
-<script src="./stylus-engine.js?v=3.4.0"></script>
-<script src="./wrong-analyzer.js?v=3.4.0"></script>
-<script src="./daily-hub.js?v=3.4.0"></script>
-<script>
-(function () {
-  const WRONG_KEY = 'mengshua_web_wrong_v3';
-  let wrongItems = [];
-  try { wrongItems = JSON.parse(localStorage.getItem(WRONG_KEY) || '[]'); } catch (_) { wrongItems = []; }
-  let activeStageTab = 'daily'; // 'daily' | 'image' | 'text'
-  let anaChartType = 'pie';
-
-  function toast(msg) {
-    const t = document.getElementById('toast');
-    t.textContent = msg; t.style.opacity = '1';
-    clearTimeout(t._tm); t._tm = setTimeout(() => t.style.opacity = '0', 2200);
-  }
-  function saveWrong() {
-    try { localStorage.setItem(WRONG_KEY, JSON.stringify(wrongItems)); } catch (_) {
-      toast('本地存储接近上限，建议先导出 A4 PDF 后清理旧错题');
-    }
-    renderWrongList();
-  }
-  function todayStr() {
-    const d = new Date(), p = n => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-  }
-  function addWrongItem(item) {
-    const cls = window.MengshuaWrongAnalyzer.classify((item.title || '') + ' ' + (item.text || ''));
-    wrongItems.unshift({
-      id: Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-      date: todayStr(),
-      module: item.module || cls.module,
-      kp: item.kp || cls.kp,
-      title: item.title || '错题记录',
-      text: item.text || '',
-      imgDataUrl: item.imgDataUrl || '',
-      note: item.note || ''
-    });
-    saveWrong();
-    toast(`已收入错题集（${item.module || cls.module}）`);
-  }
-
-  // -------------------- 1. Main Seamless Stylus+Touch Board --------------------
-  const board = new window.MengshuaStylusBoard({
-    baseCanvas: document.getElementById('baseCanvas'),
-    liveCanvas: document.getElementById('drawCanvas'),
-    guardEl: document.getElementById('stageCol'),
-    scrollEl: document.getElementById('studyScroll'),
-    initialMode: 'smart'
-  });
-
-  function syncToolbar() {
-    document.getElementById('btnPen').className = 'btn' + (board.tool === 'pen' ? ' draw' : '');
-    document.getElementById('btnHl').className = 'btn' + (board.tool === 'highlighter' ? ' draw' : '');
-    document.getElementById('btnEraser').className = 'btn' + (board.tool === 'eraser' ? ' draw' : '');
-
-    const bm = document.getElementById('btnMode');
-    const badge = document.getElementById('modeBadge');
-    const showOverlay = (activeStageTab !== 'daily');
-    document.getElementById('baseCanvas').style.display = showOverlay ? 'block' : 'none';
-    document.getElementById('drawCanvas').style.display = showOverlay ? 'block' : 'none';
-    badge.style.display = showOverlay ? 'block' : 'none';
-
-    if (board.mode === 'all-draw') {
-      bm.textContent = '✍️鼠标/单指画'; bm.className = 'btn draw';
-      badge.textContent = '✍️ 鼠标/单指画：无手写笔也能直接画｜双指滑屏翻页';
-    } else {
-      bm.textContent = '✨笔写+指点'; bm.className = 'btn green';
-      badge.textContent = '✨ 笔写+指点（免切换）：手写笔直接写，手指直接点选项/滑屏，手掌防误触';
-    }
-
-    // Sync independent slider for Pen vs Highlighter
-    const sl = document.getElementById('widthSlider');
-    const lbl = document.getElementById('palToolLbl');
-    if (board.tool === 'highlighter') {
-      lbl.textContent = '荧光色:';
-      sl.min = '10'; sl.max = '42'; sl.step = '2'; sl.value = String(board.hlWidth);
-      document.getElementById('widthVal').textContent = board.hlWidth + 'px';
-    } else {
-      lbl.textContent = '细笔色:';
-      sl.min = '1.5'; sl.max = '12'; sl.step = '0.5'; sl.value = String(board.penWidth);
-      document.getElementById('widthVal').textContent = board.penWidth + 'px';
-    }
-    const activeCol = board.getActiveColor();
-    document.querySelectorAll('.color-dot').forEach(d => d.classList.toggle('active', d.dataset.c === activeCol));
-  }
-
-  document.getElementById('btnMode').onclick = () => {
-    const next = board.mode === 'all-draw' ? 'smart' : 'all-draw';
-    board.setMode(next);
-    syncToolbar();
-    toast(next === 'smart' ? '已切回【✨笔写+指点】：笔直接写、手指点选项/滑屏' : '已切至【✍️鼠标/单指画】：无笔时可直接勾画');
-  };
-  document.getElementById('btnPen').onclick = () => { board.tool = 'pen'; syncToolbar(); };
-  document.getElementById('btnHl').onclick = () => { board.tool = 'highlighter'; syncToolbar(); };
-  document.getElementById('btnEraser').onclick = () => { board.tool = 'eraser'; syncToolbar(); };
-  document.getElementById('btnUndo').onclick = () => { if (!board.undo()) toast('没有可撤销的笔迹'); };
-  document.getElementById('btnRedo').onclick = () => { if (!board.redo()) toast('没有可重做的笔迹'); };
-  document.getElementById('btnClear').onclick = () => { if (board.clear()) toast('已清屏（可点撤销恢复）'); else toast('当前没有笔迹'); };
-  document.getElementById('btnPalette').onclick = () => document.getElementById('paletteRow').classList.toggle('open');
-  document.getElementById('btnPaletteClose').onclick = () => document.getElementById('paletteRow').classList.remove('open');
-  document.querySelectorAll('.color-dot').forEach(dot => {
-    dot.onclick = () => {
-      if (board.tool === 'eraser') board.tool = 'pen';
-      board.setActiveColor(dot.dataset.c);
-      syncToolbar();
-    };
-  });
-  document.getElementById('widthSlider').oninput = (e) => {
-    board.setActiveWidth(e.target.value);
-    document.getElementById('widthVal').textContent = board.getActiveWidth() + 'px';
-  };
-
-  document.getElementById('btnHide').onclick = () => {
-    document.getElementById('topbar').style.display = 'none';
-    document.getElementById('floatRestore').style.display = 'block';
-    setTimeout(() => board.resize(), 60);
-  };
-  document.getElementById('floatRestore').onclick = () => {
-    document.getElementById('topbar').style.display = 'block';
-    document.getElementById('floatRestore').style.display = 'none';
-    setTimeout(() => board.resize(), 60);
-  };
-
-  // -------------------- 2. Stage Tabs --------------------
-  function switchStageTab(tab) {
-    activeStageTab = tab;
-    document.getElementById('paneDaily').style.display = tab === 'daily' ? 'block' : 'none';
-    document.getElementById('paneImage').style.display = tab === 'image' ? 'block' : 'none';
-    document.getElementById('paneText').style.display = tab === 'text' ? 'block' : 'none';
-    document.getElementById('tabDailyMode').className = 'btn' + (tab === 'daily' ? ' green' : '');
-    document.getElementById('tabImageMode').className = 'btn' + (tab === 'image' ? ' active' : '');
-    document.getElementById('tabTextMode').className = 'btn' + (tab === 'text' ? ' active' : '');
-    // Disable main-stage overlay on daily tab so daily hub's own scratchpad & figure canvas handle stylus cleanly
-    board.setMode(tab === 'daily' ? 'off' : (board.mode === 'off' ? 'smart' : board.mode));
-    syncToolbar();
-    if (tab !== 'daily') setTimeout(() => board.resize(), 50);
-  }
-  document.getElementById('tabDailyMode').onclick = () => switchStageTab('daily');
-  document.getElementById('tabImageMode').onclick = () => switchStageTab('image');
-  document.getElementById('tabTextMode').onclick = () => switchStageTab('text');
-
-  // -------------------- 3. Init Daily Hub --------------------
-  new window.MengshuaDailyHub({
-    root: document.getElementById('paneDaily'),
-    onAddWrong: addWrongItem,
-    toast
-  });
-
-  // -------------------- 4. Image Upload / Paste & Composite Save --------------------
-  const qImg = document.getElementById('questionImg');
-  const qWrap = document.getElementById('questionImgWrap');
-  const dropZone = document.getElementById('dropZone');
-  const imgInput = document.getElementById('imgFileInput');
-
-  function loadQuestionImage(file) {
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      qImg.src = reader.result;
-      qWrap.style.display = 'block';
-      dropZone.style.display = 'none';
-      switchStageTab('image');
-      toast('已导入题目截图，可直接用笔圈画');
-    };
-    reader.readAsDataURL(file);
-  }
-  dropZone.onclick = () => imgInput.click();
-  document.getElementById('btnReplaceImg').onclick = () => imgInput.click();
-  document.getElementById('btnRemoveImg').onclick = () => {
-    qImg.src = ''; qWrap.style.display = 'none'; dropZone.style.display = 'block';
-  };
-  imgInput.onchange = (e) => loadQuestionImage(e.target.files[0]);
-  window.addEventListener('paste', (e) => {
-    const items = (e.clipboardData && e.clipboardData.items) || [];
-    for (const it of items) {
-      if (it.type && it.type.startsWith('image/')) {
-        loadQuestionImage(it.getAsFile());
-        break;
-      }
-    }
-  });
-
-  document.getElementById('btnCapture').onclick = () => {
-    if (activeStageTab === 'image' && qImg.src && qImg.naturalWidth > 0) {
-      const c = document.createElement('canvas');
-      c.width = qImg.naturalWidth;
-      c.height = qImg.naturalHeight;
-      const g = c.getContext('2d');
-      g.fillStyle = '#FFFFFF';
-      g.fillRect(0, 0, c.width, c.height);
-      g.drawImage(qImg, 0, 0);
-      // Overlay strokes mapped onto image coordinates
-      const imgRect = qImg.getBoundingClientRect();
-      const stageRect = document.getElementById('drawCanvas').getBoundingClientRect();
-      const sc = document.getElementById('studyScroll');
-      const sx = c.width / Math.max(1, imgRect.width);
-      const sy = c.height / Math.max(1, imgRect.height);
-      const offX = (imgRect.left - stageRect.left) + sc.scrollLeft;
-      const offY = (imgRect.top - stageRect.top) + sc.scrollTop;
-      g.save();
-      g.scale(sx, sy);
-      for (const s of board.strokes) board._drawStroke(g, s, offX, offY);
-      g.restore();
-      addWrongItem({ title: '题图手写错题', imgDataUrl: c.toDataURL('image/jpeg', 0.88) });
-    } else if (activeStageTab === 'text') {
-      const txt = document.getElementById('textPracticeBox').innerText.trim();
-      if (!txt) { toast('当前文本为空'); return; }
-      addWrongItem({ title: txt.slice(0, 26), text: txt });
-    } else {
-      toast('在「每日三练」中请直接点题目下方「+ 收入错题集」');
-    }
-  };
-
-  // -------------------- 5. Text Highlighter --------------------
-  const hlMenu = document.getElementById('hlMenu');
-  document.getElementById('btnHighlight').onclick = () => {
-    hlMenu.style.display = hlMenu.style.display === 'block' ? 'none' : 'block';
-  };
-  document.getElementById('btnClearText').onclick = () => { document.getElementById('textPracticeBox').innerText = ''; };
-  hlMenu.querySelectorAll('button').forEach(btn => {
-    btn.onclick = () => {
-      hlMenu.style.display = 'none';
-      const act = btn.dataset.act;
-      const sel = window.getSelection();
-      if (act === 'clear') {
-        document.querySelectorAll('mark[data-ms-hl="1"]').forEach(m => m.replaceWith(document.createTextNode(m.textContent)));
-        toast('已清除文字高亮');
-        return;
-      }
-      if (!sel || !sel.rangeCount || sel.isCollapsed) { toast('请先选中需要操作的文字'); return; }
-      const txt = sel.toString().trim();
-      if (act === 'save') {
-        addWrongItem({ title: txt.slice(0, 26), text: txt });
-        return;
-      }
-      if (act === 'hl') {
-        try {
-          const range = sel.getRangeAt(0);
-          const mark = document.createElement('mark');
-          mark.dataset.msHl = '1';
-          mark.style.backgroundColor = btn.dataset.col;
-          range.surroundContents(mark);
-          sel.removeAllRanges();
-        } catch (_) { toast('跨段落选区请分段高亮'); }
-      }
-    };
-  });
-
-  // -------------------- 6. Wrong-Question Drawer, Calendar & Analysis --------------------
-  const wrongPanel = document.getElementById('wrongPanel');
-  const selDate = document.getElementById('selDateFilter');
-
-  function getFilteredWrongs() {
-    const d = selDate.value;
-    return d === 'all' ? wrongItems : wrongItems.filter(it => it.date === d);
-  }
-
-  function renderWrongList() {
-    document.getElementById('btnWrongDrawer').textContent = `📚错题集(${wrongItems.length})`;
-    // Refresh calendar dates dropdown
-    const prev = selDate.value || 'all';
-    const dates = Array.from(new Set(wrongItems.map(it => it.date).filter(Boolean))).sort().reverse();
-    selDate.innerHTML = `<option value="all">📅 全部日期 (${wrongItems.length})</option>` +
-      dates.map(d => `<option value="${d}" ${d === prev ? 'selected' : ''}>📅 ${d} (${wrongItems.filter(x => x.date === d).length}题)</option>`).join('');
-
-    const list = getFilteredWrongs();
-    const box = document.getElementById('wrongList');
-    if (!list.length) {
-      box.innerHTML = `<div style="text-align:center;color:#94A3B8;padding:30px 12px;font-size:13px;">暂无错题记录<br/>在「每日三练」或「题图手写」中点收入错题集即可归档</div>`;
-      return;
-    }
-    box.innerHTML = list.map((it, idx) => `
-      <div class="card-item">
-        <div class="card-top">
-          <span class="tag">${it.module || '通用'}</span>
-          <span class="card-title">${it.title || '错题 ' + (idx + 1)}</span>
-          <span class="card-time">${it.date || ''}</span>
-        </div>
-        ${it.imgDataUrl ? `<img class="card-img" src="${it.imgDataUrl}" />` : ''}
-        ${it.text ? `<div class="card-body">${it.text.replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]))}</div>` : ''}
-        <div class="card-ops">
-          <button data-del="${it.id}" class="del">删除</button>
-        </div>
-      </div>
-    `).join('');
-    box.querySelectorAll('[data-del]').forEach(btn => {
-      btn.onclick = () => {
-        wrongItems = wrongItems.filter(x => x.id !== btn.dataset.del);
-        saveWrong();
-      };
-    });
-  }
-
-  selDate.onchange = renderWrongList;
-  document.getElementById('btnWrongDrawer').onclick = () => wrongPanel.classList.toggle('open');
-  document.getElementById('btnCloseWrong').onclick = () => wrongPanel.classList.remove('open');
-  document.getElementById('btnClearWrong').onclick = () => {
-    if (!wrongItems.length) return;
-    if (confirm('确定清空所有错题记录吗？')) { wrongItems = []; saveWrong(); }
-  };
-  document.getElementById('btnExportPdf').onclick = () => {
-    const list = getFilteredWrongs();
-    if (!list.length) { toast('当前没有可导出的错题'); return; }
-    const name = document.getElementById('inpPdfName').value.trim() || '盟刷错题集';
-    const layout = document.getElementById('selPdfLayout').value;
-    if (!window.MengshuaWrongAnalyzer.exportPdf(list, name, layout)) {
-      toast('浏览器拦截了弹窗，请允许弹出窗口后重试');
-    }
-  };
-
-  function openAnalysis() {
-    const list = getFilteredWrongs();
-    const s = window.MengshuaWrongAnalyzer.analyze(list);
-    document.getElementById('anaTotalTag').textContent = `共 ${s.total} 题`;
-    document.getElementById('anaWeakModTag').textContent = `薄弱板块：${s.weakMod}`;
-    document.getElementById('anaWeakKpTag').textContent = `高频失分：${s.weakKp}`;
-    document.getElementById('anaAdvice').textContent = '💡 ' + s.advice;
-    document.getElementById('anaModalBg').classList.add('open');
-    setTimeout(() => window.MengshuaWrongAnalyzer.drawChart(document.getElementById('anaCanvas'), s, anaChartType), 40);
-  }
-  document.getElementById('btnAnaOpen').onclick = openAnalysis;
-  document.getElementById('btnSpAna').onclick = openAnalysis;
-  document.getElementById('btnCloseAna').onclick = () => document.getElementById('anaModalBg').classList.remove('open');
-  document.getElementById('btnChartPie').onclick = () => {
-    anaChartType = 'pie';
-    document.getElementById('btnChartPie').className = 'btn green';
-    document.getElementById('btnChartBar').className = 'btn';
-    openAnalysis();
-  };
-  document.getElementById('btnChartBar').onclick = () => {
-    anaChartType = 'bar';
-    document.getElementById('btnChartBar').className = 'btn green';
-    document.getElementById('btnChartPie').className = 'btn';
-    openAnalysis();
-  };
-
-  renderWrongList();
-  switchStageTab('daily');
-})();
-</script>
+<script src="./stylus-engine.js?v=4.0.0"></script>
+<script src="./pure-math-engine.js?v=4.0.0"></script>
+<script src="./wrong-analyzer.js?v=4.0.0"></script>
+<script src="./app-main.js?v=4.0.0"></script>
 </body>
 </html>
